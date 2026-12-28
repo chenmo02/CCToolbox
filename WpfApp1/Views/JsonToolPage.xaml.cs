@@ -29,12 +29,12 @@ namespace WpfApp1.Views
         private static readonly Brush HeaderFg = MakeBrush("#6B7280");
         private static readonly Brush HeaderBorderColor = MakeBrush("#E5E7EB");
         private static readonly Brush RowNumBg = Brushes.Transparent;
-        private static readonly Brush RowNumFg = MakeBrush("#CBD5E1");
+        private static readonly Brush RowNumFg = MakeBrush("#64748B");
         private static readonly Brush EvenRowBg = MakeBrush("#FAFAFA");
         private static readonly Brush HoverRowBg = MakeBrush("#EFF6FF");
         private static readonly Brush NestedGuideColor = MakeBrush("#DBEAFE");
         private static readonly Brush LinkColor = MakeBrush("#2563EB");
-        private static readonly Brush KeyColor = MakeBrush("#6B7280");
+        private static readonly Brush KeyColor = MakeBrush("#475569");
         private static readonly Brush ChipBg = MakeBrush("#ECFDF5");
         private static readonly Brush ChipFg = MakeBrush("#047857");
         private static readonly FontFamily MonoFont = new("Consolas, Cascadia Mono, Courier New");
@@ -44,10 +44,10 @@ namespace WpfApp1.Views
         private static readonly Brush HighlightBg = MakeBrush("#FBBF24");
         private static readonly Brush HighlightFg = MakeBrush("#1E293B");
         private static readonly Brush CurrentHighlightBg = MakeBrush("#F97316");
-        private static readonly Brush NodeHighlightBg = MakeBrush("#FEF3C7");
+        private static readonly Brush NodeHighlightBg = MakeBrush("#DBEAFE");
         private static readonly Brush NormalJsonFg = MakeBrush("#A5F3FC");
-        private static readonly Brush GridSearchHighlightBg = MakeBrush("#C4B5FD");
-        private static readonly Brush GridSearchCurrentBg = MakeBrush("#7C3AED");
+        private static readonly Brush GridSearchHighlightBg = MakeBrush("#DBEAFE");
+        private static readonly Brush GridSearchCurrentBg = MakeBrush("#2563B8");
         private static readonly Brush GridSearchCurrentFg = Brushes.White;
         private static readonly Brush ClickHighlightBg = MakeBrush("#34D399");
         private static readonly Brush SummaryBg = MakeBrush("#F9FAFB");
@@ -62,7 +62,6 @@ namespace WpfApp1.Views
         private bool _editorSearchResultsTruncated = false;
         private int _currentSearchKeywordLength = 0;
         private bool _isUpdatingText = false;
-        private bool _isAutoBeautifySuppressed = false;
         private bool _isGridFullscreen = false;
         private bool _isGridEditMode = false;
         private GridLength _leftPanelWidthBeforeFullscreen = new(2, GridUnitType.Star);
@@ -95,14 +94,14 @@ namespace WpfApp1.Views
         private readonly List<(TextBlock tb, Brush originalBg, Brush originalFg)> _gridSearchHighlighted = new();
         private readonly List<(TextBlock tb, Brush originalBg)> _linkedGridHighlighted = new();
 
-        // 点击联动
-        private List<int> _clickHighlights = new();
+        private (int start, int length)? _gridEditorSelection;
+        private sealed record GridSearchTarget(string Path, bool IsKey, string Text);
+        private JsonElement _gridRoot;
 
         // 所有 GRID 值 TextBlock
         private readonly List<TextBlock> _allGridValueTextBlocks = new();
 
         // 搜索结果限制（防止大 JSON 卡死）
-        private const int MinAutoSearchKeywordLength = 2;
         private const int MaxGridSearchMatches = 500;
         private const int MaxJsonHighlights = 200;
         private const int MaxGridAutoExpand = 50;
@@ -118,11 +117,8 @@ namespace WpfApp1.Views
         // GRID 搜索取消令牌（用于中断上一次搜索）
         private CancellationTokenSource? _gridSearchCts;
         private CancellationTokenSource? _editorSearchCts;
-        private ScrollViewer? _editorScrollViewer;
-        private bool _isRefreshingEditorSelection;
         private int _lastEditorTextLength = 0;
-        private string? _lastJsonErrorSignature;
-        private bool _isPastingIntoEditor = false;
+        private bool _replacingDocument;
 
         private sealed class JsonPathSegment
         {
@@ -141,65 +137,23 @@ namespace WpfApp1.Views
             InitializeComponent();
             DataObject.AddPastingHandler(TxtJsonEditor, TxtJsonEditor_Pasting);
             _debounceTimer.Interval = TimeSpan.FromMilliseconds(600);
-            _debounceTimer.Tick += (s, e) => { _debounceTimer.Stop(); RebuildGrid(); };
-            _searchDebounceTimer.Interval = TimeSpan.FromMilliseconds(900);
+            _debounceTimer.Tick += (s, e) => { _debounceTimer.Stop(); RefreshGridPreservingState(); };
+            _searchDebounceTimer.Interval = TimeSpan.FromMilliseconds(250);
             _searchDebounceTimer.Tick += async (s, e) =>
             {
                 _searchDebounceTimer.Stop();
                 await PerformSearchAsync();
             };
 
-            // GRID 搜索防抖 900ms，避免用户还没输入完就自动定位
-            _gridSearchDebounceTimer.Interval = TimeSpan.FromMilliseconds(900);
+            _gridSearchDebounceTimer.Interval = _searchDebounceTimer.Interval;
             _gridSearchDebounceTimer.Tick += (s, e) => { _gridSearchDebounceTimer.Stop(); PerformGridSearchAsync(); };
         }
 
         private void Page_Loaded(object sender, RoutedEventArgs e)
         {
-            Focusable = true;
-            Focus();
-
-            if (_editorScrollViewer == null)
-            {
-                _editorScrollViewer = FindDescendant<ScrollViewer>(TxtJsonEditor);
-                if (_editorScrollViewer != null)
-                    _editorScrollViewer.ScrollChanged += EditorScrollViewer_ScrollChanged;
-            }
-        }
-
-        private void EditorScrollViewer_ScrollChanged(object sender, ScrollChangedEventArgs e)
-        {
-            if (_isRefreshingEditorSelection ||
-                _currentMatchIndex < 0 ||
-                _currentMatchIndex >= _searchMatches.Count ||
-                _currentSearchKeywordLength <= 0)
-                return;
-
-            Dispatcher.BeginInvoke(new Action(RefreshCurrentEditorSelection), DispatcherPriority.Render);
-        }
-
-        private void RefreshCurrentEditorSelection()
-        {
-            if (_isRefreshingEditorSelection ||
-                _currentMatchIndex < 0 ||
-                _currentMatchIndex >= _searchMatches.Count)
-                return;
-
-            int start = _searchMatches[_currentMatchIndex];
-            if (start < 0 || start > TxtJsonEditor.Text.Length)
-                return;
-
-            _isRefreshingEditorSelection = true;
-            try
-            {
-                int length = Math.Min(_currentSearchKeywordLength, TxtJsonEditor.Text.Length - start);
-                TxtJsonEditor.Select(start, length);
-                TxtJsonEditor.InvalidateVisual();
-            }
-            finally
-            {
-                _isRefreshingEditorSelection = false;
-            }
+            if (JsonEditorPanel.IsVisible && !IsKeyboardFocusWithin)
+                TxtJsonEditor.Focus();
+            UpdateEditorActions();
         }
 
         private void BtnToggleGridFullscreen_Click(object sender, RoutedEventArgs e)
@@ -233,7 +187,7 @@ namespace WpfApp1.Views
                 GridPanel.CornerRadius = new CornerRadius(0);
                 GridScrollViewer.Padding = new Thickness(6, 4, 6, 4);
                 BtnToggleGridFullscreen.Content = "\u9000\u51fa\u5168\u5c4f";
-                SetStatus("GRID \u5df2\u8fdb\u5165\u5168\u5c4f\u89c6\u56fe");
+                SetStatus("数据视图 \u5df2\u8fdb\u5165\u5168\u5c4f\u89c6\u56fe");
             }
             else
             {
@@ -251,7 +205,7 @@ namespace WpfApp1.Views
                 GridPanel.CornerRadius = _gridPanelCornerRadiusBeforeFullscreen;
                 GridScrollViewer.Padding = _gridScrollViewerPaddingBeforeFullscreen;
                 BtnToggleGridFullscreen.Content = "\u5168\u5c4f";
-                SetStatus("\u5df2\u9000\u51fa GRID \u5168\u5c4f\u89c6\u56fe");
+                SetStatus("\u5df2\u9000\u51fa 数据视图 \u5168\u5c4f\u89c6\u56fe");
             }
         }
 
@@ -382,7 +336,6 @@ namespace WpfApp1.Views
 
         private void SetEditorText(string text)
         {
-            _isAutoBeautifySuppressed = false;
             CancelEditorSearch();
             ClearSearchHighlights();
             _isUpdatingText = true;
@@ -391,15 +344,14 @@ namespace WpfApp1.Views
                 TxtJsonEditor.Text = NormalizeEditorNewLines(text);
                 TxtJsonEditor.CaretIndex = 0;
                 TxtJsonEditor.ScrollToHome();
-                _lastEditorTextLength = text.Length;
+                _lastEditorTextLength = TxtJsonEditor.Text.Length;
             }
             finally
             {
                 _isUpdatingText = false;
             }
 
-            if (SearchPanel.Visibility == Visibility.Visible)
-                QueueEditorSearch();
+            UpdateEditorActions();
         }
 
         private static string NormalizeEditorNewLines(string text)
@@ -408,64 +360,96 @@ namespace WpfApp1.Views
         private void TxtJsonEditor_TextChanged(object sender, TextChangedEventArgs e)
         {
             if (_isUpdatingText) return;
-            _isAutoBeautifySuppressed = false;
             TrackEditorTextLength(e);
+            UpdateEditorActions();
+            _debounceTimer.Stop();
+            if (_replacingDocument) return;
 
-            if (SearchPanel.Visibility == Visibility.Visible)
-                QueueEditorSearch();
-
-            if (_isPastingIntoEditor)
+            // 编辑期间取消旧定位，防止异步结果把光标拉回去。
+            if (SearchPanel.IsVisible) ToggleSearchPanel(false);
+            if (GridSearchPanel.IsVisible) ToggleGridSearchPanel(false);
+            if (_lastEditorTextLength == 0)
             {
-                _debounceTimer.Stop();
+                _isGridEditMode = false;
+                BtnToggleGridEdit.Content = "开启编辑";
+                ClearGridState();
+                SetStatus("就绪");
                 return;
             }
 
             if (_lastEditorTextLength > MaxAutoGridSyncCharacters)
             {
-                _debounceTimer.Stop();
-                SetStatus($"JSON 较大（约 {_lastEditorTextLength:N0} 字符），已暂停自动同步 GRID");
+                ClearGridState();
+                SetStatus($"JSON 较大（约 {_lastEditorTextLength:N0} 字符），已暂停自动同步 数据视图");
                 return;
             }
 
-            _debounceTimer.Stop();
+            GridContainer.IsEnabled = false;
+            SetStatus("等待同步…");
             _debounceTimer.Start();
+        }
+
+        private void UpdateEditorActions()
+        {
+            bool enabled = _lastEditorTextLength > 0;
+            BtnBeautify.IsEnabled = BtnMinify.IsEnabled = BtnValidate.IsEnabled = enabled;
+            BtnExportJson.IsEnabled = BtnExportCsv.IsEnabled = BtnToggleGridEdit.IsEnabled = enabled;
+            BtnClear.IsEnabled = BtnCopyCompact.IsEnabled = enabled;
         }
 
         private void TxtJsonEditor_Pasting(object sender, DataObjectPastingEventArgs e)
         {
-            _isPastingIntoEditor = true;
+            if (e.IsDragDrop || TxtJsonEditor.SelectionLength != TxtJsonEditor.Text.Length) return;
+
+            _replacingDocument = true;
             Dispatcher.BeginInvoke(new Action(() =>
             {
-                _isPastingIntoEditor = false;
-                ValidatePastedJson();
-            }), DispatcherPriority.Background);
+                _replacingDocument = false;
+                LoadDocument(GetEditorText(), fromPaste: true);
+            }), DispatcherPriority.DataBind);
         }
 
-        private void ValidatePastedJson()
+        private void LoadDocument(string content, bool fromPaste)
         {
-            _debounceTimer.Stop();
-            ClearGridState();
-
-            string json = GetEditorText();
-            _lastEditorTextLength = json.Length;
-            if (string.IsNullOrWhiteSpace(json))
-            {
-                _lastJsonErrorSignature = null;
-                SetStatus("就绪");
-                return;
-            }
-
+            string formatted;
             try
             {
-                using var _ = JsonDocument.Parse(json);
-                _lastJsonErrorSignature = null;
-                RebuildGrid();
+                formatted = fromPaste && (string.IsNullOrWhiteSpace(content) || content.Length > MaxAutoGridSyncCharacters)
+                    ? content : BeautifyJsonForEditor(RemoveUtf8Bom(content));
             }
-            catch (JsonException ex)
+            catch (JsonException) when (fromPaste)
             {
-                SetStatus("粘贴内容不是标准 JSON");
-                ShowJsonFormatError("粘贴内容不是标准 JSON。", ex, true);
+                // 保留无效粘贴的原文，方便就地修正。
+                formatted = content;
             }
+
+            _debounceTimer.Stop();
+            ToggleSearchPanel(false);
+            ToggleGridSearchPanel(false);
+            _isGridEditMode = false;
+            BtnToggleGridEdit.Content = "开启编辑";
+            if (fromPaste)
+            {
+                // 通过选区替换保留原生撤销记录。
+                if (formatted != content)
+                {
+                    TxtJsonEditor.Select(0, 0);
+                    ApplyAutoFormattedEditorText(content, formatted);
+                }
+            }
+            else
+                SetEditorText(formatted);
+
+            ClearGridState();
+            RebuildGrid();
+            if (_currentNodes?.FirstOrDefault() is { HasTable: true } root &&
+                _gridSections.TryGetValue(GetSectionStateKey(true, root), out var section))
+                ExpandGridSection(section.header, section.content, root);
+
+            TxtJsonEditor.Focus();
+            TxtJsonEditor.Select(0, 0);
+            TxtJsonEditor.ScrollToHome();
+            GridScrollViewer.ScrollToHome();
         }
 
         private void TrackEditorTextLength(TextChangedEventArgs e)
@@ -485,10 +469,19 @@ namespace WpfApp1.Views
 
         private void FindCommand_Executed(object sender, ExecutedRoutedEventArgs e)
         {
-            if (IsGridFocused())
+            if (_isGridFullscreen || IsGridFocused())
                 ToggleGridSearchPanel(true);
             else
+            {
+                string selection = TxtJsonEditor.IsKeyboardFocusWithin ? TxtJsonEditor.SelectedText : "";
                 ToggleSearchPanel(true);
+                if (selection.Length > 0 && !selection.Contains('\n'))
+                {
+                    TxtSearchKeyword.Text = selection;
+                    TxtSearchKeyword.SelectAll();
+                    _ = PerformSearchAsync();
+                }
+            }
         }
 
         private void EscCommand_Executed(object sender, ExecutedRoutedEventArgs e)
@@ -513,23 +506,6 @@ namespace WpfApp1.Views
             return false;
         }
 
-        private static T? FindDescendant<T>(DependencyObject root) where T : DependencyObject
-        {
-            int childCount = VisualTreeHelper.GetChildrenCount(root);
-            for (int i = 0; i < childCount; i++)
-            {
-                var child = VisualTreeHelper.GetChild(root, i);
-                if (child is T match)
-                    return match;
-
-                var descendant = FindDescendant<T>(child);
-                if (descendant != null)
-                    return descendant;
-            }
-
-            return null;
-        }
-
         // ==================== 左侧 JSON 搜索 ====================
 
         private void BtnToggleSearch_Click(object sender, RoutedEventArgs e)
@@ -540,9 +516,11 @@ namespace WpfApp1.Views
 
         private void ToggleSearchPanel(bool show)
         {
+            bool restoreFocus = !show && SearchPanel.IsKeyboardFocusWithin;
             SearchPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             if (show)
             {
+                if (GridSearchPanel.IsVisible) ToggleGridSearchPanel(false);
                 TxtSearchKeyword.Focus();
                 TxtSearchKeyword.SelectAll();
             }
@@ -553,6 +531,7 @@ namespace WpfApp1.Views
                 TxtSearchKeyword.Text = "";
                 TxtSearchCount.Text = "";
                 ClearGridHighlights();
+                if (restoreFocus) TxtJsonEditor.Focus();
             }
         }
 
@@ -566,12 +545,12 @@ namespace WpfApp1.Views
         {
             if (e.Key == Key.Enter)
             {
+                e.Handled = true;
                 _searchDebounceTimer.Stop();
                 if (_searchMatches.Count == 0 && !string.IsNullOrEmpty(TxtSearchKeyword.Text))
                     await PerformSearchAsync();
                 else
                     NavigateMatch(Keyboard.Modifiers == ModifierKeys.Shift ? -1 : 1);
-                e.Handled = true;
             }
             else if (e.Key == Key.Escape)
             {
@@ -587,26 +566,11 @@ namespace WpfApp1.Views
         {
             string keyword = TxtSearchKeyword.Text ?? "";
             CancelEditorSearch();
-
-            if (string.IsNullOrEmpty(keyword))
-            {
-                ClearSearchHighlights();
-                ClearGridHighlights();
-                TxtSearchCount.Text = "";
-                return;
-            }
-
-            if (keyword.Length < MinAutoSearchKeywordLength)
-            {
-                ClearSearchHighlights();
-                ClearGridHighlights();
-                TxtSearchCount.Text = "继续输入...";
-                return;
-            }
-
+            TxtSearchCount.Foreground = MakeBrush("#334155");
+            TxtSearchCount.Text = "";
             ClearSearchHighlights();
             ClearGridHighlights();
-            _searchDebounceTimer.Start();
+            if (keyword.Length > 0) _searchDebounceTimer.Start();
         }
 
         private void CancelEditorSearch()
@@ -661,6 +625,7 @@ namespace WpfApp1.Views
                 }
                 else
                 {
+                    TxtSearchCount.Foreground = Brushes.Firebrick;
                     TxtSearchCount.Text = "无匹配";
                 }
             }
@@ -790,7 +755,11 @@ namespace WpfApp1.Views
         {
             if (_searchMatches.Count == 0) return;
             _currentMatchIndex += direction;
-            if (_currentMatchIndex >= _searchMatches.Count) _currentMatchIndex = 0;
+            if (_currentMatchIndex >= _searchMatches.Count)
+            {
+                _currentMatchIndex = 0;
+                ToastService.Show(this, "已回到第一条");
+            }
             if (_currentMatchIndex < 0) _currentMatchIndex = _searchMatches.Count - 1;
             HighlightCurrentMatch();
             TxtSearchCount.Text = FormatEditorSearchCount();
@@ -840,22 +809,14 @@ namespace WpfApp1.Views
                 return;
 
             length = Math.Min(length, TxtJsonEditor.Text.Length - start);
-            var previousFocus = Keyboard.FocusedElement as IInputElement;
-
-            TxtJsonEditor.Focus();
+            if (focusEditor) TxtJsonEditor.Focus();
             TxtJsonEditor.Select(start, length);
-
-            int lineIndex = TxtJsonEditor.GetLineIndexFromCharacterIndex(start);
-            if (scrollToMatch && lineIndex >= 0)
+            if (scrollToMatch)
             {
-                int targetLine = Math.Max(0, lineIndex - 2);
-                TxtJsonEditor.ScrollToLine(targetLine);
-                Dispatcher.BeginInvoke(new Action(() => TxtJsonEditor.ScrollToLine(targetLine)), DispatcherPriority.Background);
-            }
-
-            if (!focusEditor && previousFocus is { } focusTarget && focusTarget != TxtJsonEditor)
-            {
-                Dispatcher.BeginInvoke(new Action(() => focusTarget.Focus()), DispatcherPriority.Input);
+                var rect = TxtJsonEditor.GetRectFromCharacterIndex(start);
+                if (!rect.IsEmpty)
+                    TxtJsonEditor.ScrollToVerticalOffset(Math.Max(0,
+                        TxtJsonEditor.VerticalOffset + rect.Top - TxtJsonEditor.ViewportHeight / 3));
             }
         }
 
@@ -873,7 +834,7 @@ namespace WpfApp1.Views
             foreach (var tb in EnumerateSearchableGridTextBlocks(GridContainer))
             {
                 if (highlightedCount >= MaxGridSearchMatches) break;
-                if (string.IsNullOrEmpty(tb.Text)) continue;
+                if (tb.Tag is not GridSearchTarget || string.IsNullOrEmpty(tb.Text)) continue;
                 if (!IsTextBlockVisible(tb)) continue;
                 if (!ContainsKeyword(GetSearchableText(tb), keyword, comparison)) continue;
 
@@ -922,7 +883,7 @@ namespace WpfApp1.Views
 
         /// <summary>表头显示大写时，搜索仍按 Tag 中的原始键名匹配。</summary>
         private static string GetSearchableText(TextBlock textBlock)
-            => textBlock.Tag as string ?? textBlock.Text;
+            => textBlock.Tag is GridSearchTarget target ? target.Text : textBlock.Text;
 
         private void ExpandMatchingGridSections(string keyword, StringComparison comparison, int maxTotalExpand)
         {
@@ -1058,9 +1019,11 @@ namespace WpfApp1.Views
 
         private void ToggleGridSearchPanel(bool show)
         {
+            bool restoreFocus = !show && GridSearchPanel.IsKeyboardFocusWithin;
             GridSearchPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             if (show)
             {
+                if (SearchPanel.IsVisible) ToggleSearchPanel(false);
                 TxtGridSearchKeyword.Focus();
                 TxtGridSearchKeyword.SelectAll();
             }
@@ -1071,21 +1034,25 @@ namespace WpfApp1.Views
                 ClearClickHighlights();
                 TxtGridSearchKeyword.Text = "";
                 TxtGridSearchCount.Text = "";
+                if (restoreFocus) GridScrollViewer.Focus();
             }
         }
 
         private void TxtGridSearchKeyword_TextChanged(object sender, TextChangedEventArgs e)
-        {
-            CancelGridSearch();
-            _gridSearchDebounceTimer.Stop();
-            _gridSearchDebounceTimer.Start();
-        }
+            => QueueGridSearch();
 
         private void GridSearchOptionChanged(object sender, RoutedEventArgs e)
+            => QueueGridSearch();
+
+        private void QueueGridSearch()
         {
             CancelGridSearch();
-            _gridSearchDebounceTimer.Stop();
-            _gridSearchDebounceTimer.Start();
+            ClearGridSearchHighlights();
+            ClearClickHighlights();
+            TxtGridSearchCount.Foreground = MakeBrush("#334155");
+            TxtGridSearchCount.Text = "";
+            if (GridSearchPanel.Visibility == Visibility.Visible && TxtGridSearchKeyword.Text.Length > 0)
+                _gridSearchDebounceTimer.Start();
         }
 
         private void TxtGridSearchKeyword_KeyDown(object sender, KeyEventArgs e)
@@ -1115,6 +1082,7 @@ namespace WpfApp1.Views
         /// <summary>取消正在进行的 GRID 搜索</summary>
         private void CancelGridSearch()
         {
+            _gridSearchDebounceTimer.Stop();
             _gridSearchCts?.Cancel();
             _gridSearchCts?.Dispose();
             _gridSearchCts = null;
@@ -1125,10 +1093,11 @@ namespace WpfApp1.Views
         {
             ClearGridSearchHighlights();
             ClearClickHighlights();
-            _gridSearchMatches.Clear();
-            _gridSearchCurrentIndex = -1;
-            _gridSearchResultsTruncated = false;
-            _gridSearchCollapsedMatchCount = 0;
+            if (!GridContainer.IsEnabled)
+            {
+                TxtGridSearchCount.Text = "数据尚未同步";
+                return;
+            }
 
             string keyword = TxtGridSearchKeyword.Text ?? "";
             if (string.IsNullOrEmpty(keyword)) { TxtGridSearchCount.Text = ""; return; }
@@ -1136,7 +1105,7 @@ namespace WpfApp1.Views
 
             if (_currentNodes == null || _currentNodes.Count == 0)
             {
-                TxtGridSearchCount.Text = "GRID 暂无可查找内容";
+                TxtGridSearchCount.Text = "数据视图 暂无可查找内容";
                 return;
             }
 
@@ -1172,7 +1141,7 @@ namespace WpfApp1.Views
 
                 if (dataMatches.JsonPaths.Count == 0)
                 {
-                    TxtGridSearchCount.Text = dataMatches.IsTruncated ? "无匹配（已限量扫描）" : "无匹配";
+                    UpdateGridSearchCountText();
                     return;
                 }
 
@@ -1190,11 +1159,6 @@ namespace WpfApp1.Views
 
                 _gridSearchCollapsedMatchCount = Math.Max(0, dataMatches.JsonPaths.Count - _gridSearchMatches.Count);
                 UpdateGridSearchCountText();
-
-                if (_gridSearchMatches.Count > 0 && _lastEditorTextLength <= MaxLinkedJsonHighlightCharacters)
-                    HighlightJsonForKeyword(keyword, comparison);
-                else if (_gridSearchMatches.Count > 0)
-                    SetStatus("已找到 GRID 匹配项，左侧 JSON 较大，跳过联动高亮");
             }
             catch (OperationCanceledException) { }
         }
@@ -1355,7 +1319,7 @@ namespace WpfApp1.Views
             {
                 if (token.IsCancellationRequested) return;
                 if (matchCount >= MaxGridSearchMatches) break;
-                if (string.IsNullOrEmpty(tb.Text)) continue;
+                if (tb.Tag is not GridSearchTarget || string.IsNullOrEmpty(tb.Text)) continue;
                 if (!ContainsKeyword(GetSearchableText(tb), keyword, comparison)) continue;
                 if (!IsTextBlockVisible(tb)) continue;
 
@@ -1375,22 +1339,15 @@ namespace WpfApp1.Views
         /// <summary>检查 TextBlock 是否在可见的父容器链中</summary>
         private static IEnumerable<TextBlock> EnumerateSearchableGridTextBlocks(DependencyObject root)
         {
-            var queue = new Queue<DependencyObject>();
-            queue.Enqueue(root);
-
-            while (queue.Count > 0)
+            var pending = new Stack<DependencyObject>();
+            pending.Push(root);
+            while (pending.TryPop(out var current))
             {
-                DependencyObject current = queue.Dequeue();
                 if (current is TextBlock textBlock)
-                {
                     yield return textBlock;
-                }
 
-                int childCount = VisualTreeHelper.GetChildrenCount(current);
-                for (int i = 0; i < childCount; i++)
-                {
-                    queue.Enqueue(VisualTreeHelper.GetChild(current, i));
-                }
+                for (int i = VisualTreeHelper.GetChildrenCount(current) - 1; i >= 0; i--)
+                    pending.Push(VisualTreeHelper.GetChild(current, i));
             }
         }
 
@@ -1422,14 +1379,31 @@ namespace WpfApp1.Views
             var current = _gridSearchMatches[_gridSearchCurrentIndex];
             current.Background = GridSearchCurrentBg;
             current.Foreground = GridSearchCurrentFg;
-            current.BringIntoView();
+            GridContainer.UpdateLayout();
+            var position = current.TranslatePoint(new Point(), GridContainer);
+            GridScrollViewer.ScrollToVerticalOffset(Math.Max(0, position.Y - GridScrollViewer.ViewportHeight / 3));
+            if (position.X < GridScrollViewer.HorizontalOffset ||
+                position.X + current.ActualWidth > GridScrollViewer.HorizontalOffset + GridScrollViewer.ViewportWidth)
+                GridScrollViewer.ScrollToHorizontalOffset(Math.Max(0, position.X - 12));
+
+            ClearClickHighlights();
+            if (current.Tag is GridSearchTarget target)
+            {
+                if (!_isGridFullscreen && _lastEditorTextLength <= MaxLinkedJsonHighlightCharacters)
+                    TrySelectEditorPath(target.Path, target.IsKey, focusEditor: false);
+                ShowGridPath(target.Path);
+            }
         }
 
         private void NavigateGridMatch(int direction)
         {
             if (_gridSearchMatches.Count == 0) return;
             _gridSearchCurrentIndex += direction;
-            if (_gridSearchCurrentIndex >= _gridSearchMatches.Count) _gridSearchCurrentIndex = 0;
+            if (_gridSearchCurrentIndex >= _gridSearchMatches.Count)
+            {
+                _gridSearchCurrentIndex = 0;
+                ToastService.Show(this, "已回到第一条");
+            }
             if (_gridSearchCurrentIndex < 0) _gridSearchCurrentIndex = _gridSearchMatches.Count - 1;
             HighlightCurrentGridMatch();
             UpdateGridSearchCountText();
@@ -1454,6 +1428,7 @@ namespace WpfApp1.Views
                 return;
             }
 
+            TxtGridSearchCount.Foreground = Brushes.Firebrick;
             TxtGridSearchCount.Text = _gridSearchResultsTruncated ? "无匹配（已限量扫描）" : "无匹配";
         }
 
@@ -1482,35 +1457,22 @@ namespace WpfApp1.Views
             }
         }
 
-        /// <summary>GRID 搜索联动左侧 JSON（限量高亮，防止大文档卡死）</summary>
-        private void HighlightJsonForKeyword(string keyword, StringComparison comparison)
-        {
-            ClearClickHighlights();
-            _clickHighlights.AddRange(FindEditorMatches(keyword, comparison, MaxJsonHighlights));
-            if (_clickHighlights.Count > 0)
-                SelectEditorRange(_clickHighlights[0], keyword.Length, focusEditor: false);
-        }
-
         // ==================== 右侧 GRID 点击值 → 左侧 JSON 联动 ====================
 
-        private void OnGridValueClicked(string clickedValue, string jsonPath, bool selectPropertyName = false)
+        private void OnGridValueClicked(string jsonPath, bool selectPropertyName = false)
         {
             ClearClickHighlights();
 
-            if (TrySelectEditorPath(jsonPath, selectPropertyName))
-            {
-                SetStatus($"🔗 已定位: \"{clickedValue}\"");
-            }
+            if (_isGridFullscreen || TrySelectEditorPath(jsonPath, selectPropertyName))
+                ShowGridPath(jsonPath);
             else
-            {
-                SetStatus($"⚠️ 未找到: \"{clickedValue}\"");
-            }
+                SetStatus("字段未找到，请检查原文");
         }
 
-        private bool TrySelectEditorPath(string jsonPath, bool selectPropertyName)
+        private bool TrySelectEditorPath(string jsonPath, bool selectPropertyName, bool focusEditor = true)
         {
             var segments = ParseJsonPath(jsonPath);
-            if (segments.Count == 0)
+            if (segments.Count == 0 && jsonPath != "root")
                 return false;
 
             byte[] utf8 = Encoding.UTF8.GetBytes(GetEditorText());
@@ -1524,7 +1486,9 @@ namespace WpfApp1.Views
 
                 int characterStart = Encoding.UTF8.GetCharCount(utf8, 0, checked((int)byteStart));
                 int characterLength = Encoding.UTF8.GetCharCount(utf8, checked((int)byteStart), byteLength);
-                SelectEditorRange(characterStart, characterLength);
+                SelectEditorRange(characterStart, characterLength, focusEditor);
+                if (!focusEditor && _gridSearchCurrentIndex >= 0)
+                    _gridEditorSelection = (characterStart, characterLength);
                 return true;
             }
             catch (JsonException)
@@ -1641,53 +1605,53 @@ namespace WpfApp1.Views
 
         private void ClearClickHighlights()
         {
-            if (_clickHighlights.Count == 0) return;
-            ClearSelectionForMatches(_clickHighlights, 0, TxtJsonEditor.SelectionLength);
-            _clickHighlights.Clear();
+            if (_gridEditorSelection is { } span && TxtJsonEditor.SelectionStart == span.start &&
+                TxtJsonEditor.SelectionLength == span.length)
+                TxtJsonEditor.Select(span.start, 0);
+            _gridEditorSelection = null;
         }
 
         // ==================== 核心：构建嵌套网格 ====================
 
         private void RebuildGrid()
         {
-            ClearGridState();
 
             if (_lastEditorTextLength > MaxAutoGridSyncCharacters)
             {
-                SetStatus($"JSON 较大（约 {_lastEditorTextLength:N0} 字符），已暂停自动同步 GRID");
+                ClearGridState();
+                SetStatus($"JSON 较大（约 {_lastEditorTextLength:N0} 字符），已暂停自动同步 数据视图");
                 return;
             }
 
             string json = GetEditorText();
-            _lastEditorTextLength = json.Length;
-            if (string.IsNullOrEmpty(json)) { _lastJsonErrorSignature = null; SetStatus("就绪"); return; }
+            if (string.IsNullOrWhiteSpace(json)) { ClearGridState(); SetStatus("就绪"); return; }
 
             try
             {
-                string formattedJson = _isAutoBeautifySuppressed ? json : BeautifyJsonForEditor(json);
-                bool wasAutoFormatted = !_isAutoBeautifySuppressed && !string.Equals(json, formattedJson, StringComparison.Ordinal);
-                if (wasAutoFormatted)
-                {
-                    ApplyAutoFormattedEditorText(json, formattedJson);
-                    json = GetEditorText();
-                    _lastEditorTextLength = json.Length;
-                }
-
-                _currentNodes = JsonGridParser.Parse(json);
-                _lastJsonErrorSignature = null;
+                var nodes = JsonGridParser.Parse(json);
+                ClearGridState();
+                _currentNodes = nodes;
                 if (_currentNodes.Count > 0)
                     RenderNode(_currentNodes[0], GridContainer, 0);
-                SetStatus(wasAutoFormatted ? "✅ 已自动美化并同步" : "✅ 已同步");
+                SetStatus($"已同步    {Encoding.UTF8.GetByteCount(json) / 1024.0:N1} KB    {json.Count(ch => ch == '\n') + 1:N0} 行");
             }
             catch (JsonException ex)
             {
-                SetStatus("JSON 格式错误，无法生成 GRID");
-                ShowJsonFormatError("左侧内容不是标准 JSON，无法生成右侧 GRID。", ex, false);
+                ShowJsonFormatError(json, ex, locate: false);
+                if (_currentNodes != null)
+                {
+                    GridContainer.IsEnabled = false;
+                    SetStatus(TxtStatus.Text + "，显示上次有效数据");
+                }
             }
         }
 
         private void ApplyAutoFormattedEditorText(string originalText, string formattedText)
         {
+            // 相同内容无需重写选区，否则可能在布局尚未恢复时清空着色层。
+            if (TxtJsonEditor.Text == formattedText)
+                return;
+
             int selectionStart = Math.Min(TxtJsonEditor.SelectionStart, originalText.Length);
             int selectionEnd = Math.Min(
                 TxtJsonEditor.SelectionStart + TxtJsonEditor.SelectionLength,
@@ -1718,17 +1682,8 @@ namespace WpfApp1.Views
                 _isUpdatingText = false;
             }
 
-            TxtJsonEditor.Select(mappedStart, Math.Max(0, mappedEnd - mappedStart));
-
-            if (SearchPanel.Visibility == Visibility.Visible)
-                QueueEditorSearch();
-
-            Dispatcher.BeginInvoke(new Action(() =>
-            {
-                int lineIndex = TxtJsonEditor.GetLineIndexFromCharacterIndex(mappedStart);
-                if (lineIndex >= 0)
-                    TxtJsonEditor.ScrollToLine(Math.Max(0, lineIndex - 2));
-            }), DispatcherPriority.Background);
+            SelectEditorRange(mappedStart, Math.Max(0, mappedEnd - mappedStart), focusEditor: false);
+            UpdateEditorActions();
         }
 
         private static int MapJsonTextPosition(string originalText, string formattedText, int originalPosition)
@@ -1792,6 +1747,12 @@ namespace WpfApp1.Views
         private void ClearGridState()
         {
             CancelGridSearch();
+            _gridRoot = default;
+            GridContainer.IsEnabled = true;
+            GridContainer.ContextMenu.IsOpen = false;
+            GridContainer.ContextMenu.Items.Clear();
+            ClearClickHighlights();
+            TxtGridSearchCount.Text = "";
             ClearGridSearchHighlights();
             ClearGridHighlights();
             GridContainer.Children.Clear();
@@ -1805,16 +1766,21 @@ namespace WpfApp1.Views
         private void RebuildGridAfterProgrammaticTextChange(string successStatus)
         {
             _debounceTimer.Stop();
-            RebuildGrid();
+            RefreshGridPreservingState();
             if (_lastEditorTextLength > MaxAutoGridSyncCharacters)
-                SetStatus($"{successStatus}，JSON 较大，已暂停自动同步 GRID");
+                SetStatus($"{successStatus}，JSON 较大，已暂停自动同步 数据视图");
             else
                 SetStatus(successStatus);
         }
 
         private void RenderNode(JsonGridNode node, Panel container, int depth)
         {
-            if (node.Key == "root" && node.IsContainer)
+            if (node.IsContainer && node.Children.Count == 0 && !node.HasTable)
+            {
+                RenderLeafNode(node, container, depth);
+                return;
+            }
+            if (node.JsonPath == "root" && node.IsContainer)
             {
                 foreach (var child in node.Children)
                     RenderNode(child, container, depth);
@@ -1834,6 +1800,7 @@ namespace WpfApp1.Views
         private void RenderCollapsibleObject(JsonGridNode node, Panel container, int depth)
         {
             var header = new GridToggleHeader(GetSectionTitle(node), GetSectionCountText(node), depth * 20);
+            header.Label.Tag = new GridSearchTarget(node.JsonPath, true, node.Key);
 
             var contentPanel = new StackPanel { Visibility = Visibility.Collapsed };
             string sectionKey = GetSectionStateKey(false, node);
@@ -1864,6 +1831,7 @@ namespace WpfApp1.Views
         private void RenderCollapsibleTable(JsonGridNode node, Panel container, int depth)
         {
             var header = new GridToggleHeader(GetSectionTitle(node), GetSectionCountText(node), depth * 20);
+            header.Label.Tag = new GridSearchTarget(node.JsonPath, true, node.Key);
 
             var contentPanel = new StackPanel { Visibility = Visibility.Collapsed };
             string sectionKey = GetSectionStateKey(true, node);
@@ -1931,7 +1899,7 @@ namespace WpfApp1.Views
         {
             bool hasCollapsed = true;
             int expandedCount = 0;
-            SetStatus("正在分批展开 GRID...");
+            SetStatus("正在分批展开 数据视图...");
 
             while (hasCollapsed)
             {
@@ -1947,7 +1915,7 @@ namespace WpfApp1.Views
                         expandedCount++;
                         if (expandedCount % ExpandBatchSize == 0)
                         {
-                            SetStatus($"正在分批展开 GRID...已展开 {expandedCount:N0} 个节点");
+                            SetStatus($"正在分批展开 数据视图...已展开 {expandedCount:N0} 个节点");
                             await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background);
                         }
                     }
@@ -1962,7 +1930,7 @@ namespace WpfApp1.Views
                         expandedCount++;
                         if (expandedCount % ExpandBatchSize == 0)
                         {
-                            SetStatus($"正在分批展开 GRID...已展开 {expandedCount:N0} 个节点");
+                            SetStatus($"正在分批展开 数据视图...已展开 {expandedCount:N0} 个节点");
                             await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background);
                         }
                     }
@@ -1973,6 +1941,7 @@ namespace WpfApp1.Views
 
         private void BtnCollapseAll_Click(object sender, RoutedEventArgs e)
         {
+            ToggleGridSearchPanel(false);
             foreach (var section in _nestedGridSections.Values.ToList())
             {
                 section.content.Visibility = Visibility.Collapsed;
@@ -1985,6 +1954,7 @@ namespace WpfApp1.Views
                 content.Visibility = Visibility.Collapsed;
                 header.SetExpanded(false, false);
             }
+            GridScrollViewer.ScrollToHome();
             SetStatus("📁 已全部折叠");
         }
 
@@ -2005,10 +1975,10 @@ namespace WpfApp1.Views
                 Cursor = Cursors.Hand,
                 ToolTip = "点击定位到左侧 JSON"
             };
-            string capturedKey = node.Key;
+            keyTextBlock.Tag = new GridSearchTarget(node.JsonPath, true, node.Key);
             keyTextBlock.MouseLeftButtonUp += (s, e) =>
             {
-                OnGridValueClicked(capturedKey, node.JsonPath, selectPropertyName: true);
+                OnGridValueClicked(node.JsonPath, selectPropertyName: true);
                 e.Handled = true;
             };
             _allGridValueTextBlocks.Add(keyTextBlock);
@@ -2025,21 +1995,27 @@ namespace WpfApp1.Views
 
             var valTextBlock = new TextBlock
             {
-                Text = node.Value,
-                Foreground = MakeBrush(node.ValueColor),
+                Text = node.NodeType switch
+                {
+                    "Object" => "{}",
+                    "Array" => "[]",
+                    _ => DisplayValue(node.Value, node.NodeType)
+                },
+                Foreground = node.Value.Length == 0 ? RowNumFg : MakeBrush(node.ValueColor),
                 FontFamily = MonoFont,
                 FontSize = 13,
                 FontStyle = node.NodeType == "Null" ? FontStyles.Italic : FontStyles.Normal,
                 TextWrapping = TextWrapping.Wrap,
                 VerticalAlignment = VerticalAlignment.Center,
                 Cursor = Cursors.Hand,
-                ToolTip = "点击定位到左侧 JSON"
+                ToolTip = node.Value.Length > 0 ? node.Value : "空字符串"
             };
+            valTextBlock.Tag = new GridSearchTarget(node.JsonPath, false, node.Value);
+            valTextBlock.ToolTipOpening += GridContainer_ToolTipOpening;
             Typography.SetNumeralAlignment(valTextBlock, FontNumeralAlignment.Tabular);
-            string capturedValue = node.Value;
             valTextBlock.MouseLeftButtonUp += (s, e) =>
             {
-                OnGridValueClicked(capturedValue, node.JsonPath);
+                OnGridValueClicked(node.JsonPath);
                 e.Handled = true;
             };
             _allGridValueTextBlocks.Add(valTextBlock);
@@ -2115,14 +2091,16 @@ namespace WpfApp1.Views
                 var cell = row.Cells[0];
                 var chipText = new TextBlock
                 {
-                    Text = cell.Value,
-                    Foreground = ChipFg,
+                    Text = DisplayValue(cell.Value, cell.NodeType),
+                    Foreground = cell.NodeType == "Null" || cell.Value.Length == 0 ? RowNumFg : ChipFg,
+                    FontStyle = cell.NodeType == "Null" ? FontStyles.Italic : FontStyles.Normal,
                     FontFamily = MonoFont,
                     FontSize = 12,
                     VerticalAlignment = VerticalAlignment.Center,
                     TextTrimming = TextTrimming.CharacterEllipsis,
                     MaxWidth = 220
                 };
+                chipText.Tag = new GridSearchTarget(cell.JsonPath, false, cell.Value);
                 Typography.SetNumeralAlignment(chipText, FontNumeralAlignment.Tabular);
                 _allGridValueTextBlocks.Add(chipText);
 
@@ -2133,14 +2111,14 @@ namespace WpfApp1.Views
                     Padding = new Thickness(10, 2, 10, 3),
                     Margin = new Thickness(0, 0, 6, 6),
                     Cursor = Cursors.Hand,
-                    ToolTip = "点击定位到左侧 JSON",
+                    ToolTip = cell.Value.Length == 0 ? "空字符串" : cell.Value,
                     Child = chipText
                 };
+                chip.ToolTipOpening += GridContainer_ToolTipOpening;
 
-                string capturedValue = cell.Value;
                 chip.MouseLeftButtonUp += (s, e) =>
                 {
-                    OnGridValueClicked(capturedValue, cell.JsonPath);
+                    OnGridValueClicked(cell.JsonPath);
                     e.Handled = true;
                 };
 
@@ -2194,7 +2172,7 @@ namespace WpfApp1.Views
             var menuBtn = CreateHeaderCell("···", isNested);
             menuBtn.Cursor = Cursors.Hand;
             menuBtn.MouseLeftButtonUp += (s, e) => { ExportNodeToCsv(node); e.Handled = true; };
-            menuBtn.ToolTip = "导出此表格为 CSV";
+            menuBtn.ToolTip = "导出此表格的全部行和列为 CSV";
             Grid.SetRow(menuBtn, 0);
             Grid.SetColumn(menuBtn, 0);
             tableGrid.Children.Add(menuBtn);
@@ -2207,7 +2185,13 @@ namespace WpfApp1.Views
                 tableGrid.Children.Add(headerCell);
 
                 if (headerCell.Child is TextBlock headerTb)
+                {
+                    var firstCell = node.TableRows.Select(row => row.Cells[c]).FirstOrDefault(cell => !cell.IsMissing)
+                        ?? node.TableRows[0].Cells[c];
+                    headerTb.Tag = new GridSearchTarget(node.IsSimpleArray ? node.JsonPath : firstCell.JsonPath, true, node.TableColumns[c]);
+                    headerCell.Tag = headerTb.Tag;
                     _allGridValueTextBlocks.Add(headerTb);
+                }
             }
 
             var summaryCells = new List<TextBlock?>();
@@ -2258,6 +2242,7 @@ namespace WpfApp1.Views
                     {
                         var nestedPanel = new StackPanel();
                         var nestedHeader = new GridToggleHeader(GetCellToggleTitle(cell), GetCellToggleCountText(cell), 0, compact: true);
+                        nestedHeader.Label.Tag = new GridSearchTarget(cell.JsonPath, true, cell.ColumnName);
                         var nestedContainer = new StackPanel { Visibility = Visibility.Collapsed };
                         Action renderNested = () =>
                         {
@@ -2289,6 +2274,16 @@ namespace WpfApp1.Views
                     else
                     {
                         cellBorder.Child = CreateReadOnlyCellTextBlock(cell);
+                    }
+                    if (cellBorder.Child is TextBlock { Tag: GridSearchTarget } valueBlock)
+                    {
+                        cellBorder.Tag = valueBlock.Tag;
+                        cellBorder.Cursor = Cursors.Hand;
+                        cellBorder.MouseLeftButtonUp += (_, e) =>
+                        {
+                            OnGridValueClicked(cell.JsonPath);
+                            e.Handled = true;
+                        };
                     }
 
                     Grid.SetRow(cellBorder, gridRow);
@@ -2470,8 +2465,8 @@ namespace WpfApp1.Views
                 Padding = new Thickness(12, 6, 12, 6),
                 Child = new TextBlock
                 {
-                    Text = $"当前表格进入预览模式：{rowText}，{columnText}，避免大 JSON 一次性渲染导致卡顿。",
-                    Foreground = MakeBrush("#9CA3AF"),
+                    Text = $"{rowText}，{columnText}。导出 CSV 包含全部行和列。",
+                    Foreground = RowNumFg,
                     FontSize = 12
                 }
             };
@@ -2497,28 +2492,31 @@ namespace WpfApp1.Views
             };
         }
 
+        private static string DisplayValue(string value, string type)
+            => type == "String" && value.Length == 0 ? "空字符串" : value;
+
         private TextBlock CreateReadOnlyCellTextBlock(JsonGridCell cell)
         {
+            if (cell.IsMissing)
+                return new TextBlock { Text = "—", Foreground = RowNumFg, ToolTip = "此行没有该字段" };
+
             var valTb = new TextBlock
             {
-                Text = cell.Value,
-                Foreground = MakeBrush(cell.ValueColor),
+                Text = DisplayValue(cell.Value, cell.NodeType),
+                Foreground = cell.Value.Length == 0 ? RowNumFg : MakeBrush(cell.ValueColor),
                 FontFamily = MonoFont,
                 FontSize = 13,
                 FontStyle = cell.NodeType == "Null" ? FontStyles.Italic : FontStyles.Normal,
+                HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Top,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 MaxWidth = 280,
                 Cursor = Cursors.Hand,
-                ToolTip = "点击定位到左侧 JSON"
+                ToolTip = cell.Value.Length == 0 ? "空字符串" : cell.Value
             };
+            valTb.Tag = new GridSearchTarget(cell.JsonPath, false, cell.Value);
+            valTb.ToolTipOpening += GridContainer_ToolTipOpening;
             Typography.SetNumeralAlignment(valTb, FontNumeralAlignment.Tabular);
-
-            valTb.MouseLeftButtonUp += (s, e) =>
-            {
-                OnGridValueClicked(cell.Value, cell.JsonPath);
-                e.Handled = true;
-            };
 
             _allGridValueTextBlocks.Add(valTb);
             return valTb;
@@ -2704,7 +2702,9 @@ namespace WpfApp1.Views
                 return false;
             }
 
+            ToggleGridSearchPanel(false);
             SetEditorText(rootNode.ToJsonString(EditorJsonOptions));
+            TrySelectEditorPath(cell.JsonPath, false, focusEditor: false);
             SetStatus($"✅ 已更新单元格：{cell.ColumnName}");
             Dispatcher.BeginInvoke(new Action(RefreshGridPreservingState), DispatcherPriority.Background);
             return true;
@@ -2896,50 +2896,32 @@ namespace WpfApp1.Views
 
         private void ExportNodeToCsv(JsonGridNode node)
         {
-            if (node.TableColumns.Count == 0 || node.TableRows.Count == 0)
-            { MessageBox.Show("没有可导出的表格数据", "提示", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
-
-            if (node.IsTablePreviewTruncated)
-            {
-                var result = MessageBox.Show(
-                    "当前表格为大 JSON 预览模式，CSV 只会导出已加载预览的行和列。\n如需完整数据，请从左侧 JSON 导出后使用专门的数据处理工具转换。",
-                    "导出预览数据",
-                    MessageBoxButton.OKCancel,
-                    MessageBoxImage.Warning);
-                if (result != MessageBoxResult.OK)
-                    return;
-            }
-
-            var sb = new StringBuilder();
-            sb.AppendLine(string.Join(",", node.TableColumns.Select(EscapeCsvField)));
-            foreach (var row in node.TableRows)
-            {
-                var fields = new List<string>();
-                foreach (var cell in row.Cells)
-                    fields.Add(EscapeCsvField(cell.IsNested ? cell.NestedSummary : cell.Value));
-                sb.AppendLine(string.Join(",", fields));
-            }
-
             var dlg = new SaveFileDialog
             {
                 Filter = "CSV 文件|*.csv",
                 FileName = $"{node.Key}_{DateTime.Now:yyyyMMdd_HHmmss}.csv",
-                Title = $"导出 {node.Key} 表格为 CSV"
+                Title = $"导出 {node.Key} 完整表格为 CSV"
             };
-            if (dlg.ShowDialog() == true)
+            if (dlg.ShowDialog() != true) return;
+
+            try
             {
-                File.WriteAllText(dlg.FileName, sb.ToString(), new UTF8Encoding(true));
+                SaveTableCsv(node, dlg.FileName);
                 SetStatus($"✅ 已导出: {Path.GetFileName(dlg.FileName)}");
                 ToastService.Show(this, "CSV 已导出");
             }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"CSV 导出失败：{ex.Message}", "导出失败", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
-        private static string EscapeCsvField(string field)
+        private void SaveTableCsv(JsonGridNode node, string fileName)
         {
-            if (string.IsNullOrEmpty(field)) return "";
-            if (field.Contains(',') || field.Contains('"') || field.Contains('\n') || field.Contains('\r'))
-                return $"\"{field.Replace("\"", "\"\"")}\"";
-            return field;
+            // TableRows 和 TableColumns 仅供预览，按路径取得完整数组。
+            var array = ResolveField(node.JsonPath).Value;
+            string csv = JsonToolService.JsonToCsv(array.GetRawText(), node.Key);
+            File.WriteAllText(fileName, csv, new UTF8Encoding(true));
         }
 
         // ==================== 辅助方法 ====================
@@ -2949,8 +2931,7 @@ namespace WpfApp1.Views
             bool isMenu = text == "···";
             var textBlock = new TextBlock
             {
-                // 顶层表头按设计稿转大写；嵌套表头保持原始键名，方便对照 JSON
-                Text = isNested || isMenu ? text : text.ToUpperInvariant(),
+                Text = text,
                 Foreground = isMenu ? RowNumFg : HeaderFg,
                 FontWeight = isMenu ? FontWeights.Normal : FontWeights.SemiBold,
                 FontSize = 12,
@@ -2958,8 +2939,6 @@ namespace WpfApp1.Views
                 VerticalAlignment = VerticalAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
-            // 搜索按原始键名匹配，避免大写显示影响大小写敏感查找
-            textBlock.Tag = text;
 
             return new Border
             {
@@ -3009,20 +2988,163 @@ namespace WpfApp1.Views
             finally { CloseClipboard(); }
         }
 
+        private static void GridContainer_ToolTipOpening(object sender, ToolTipEventArgs e)
+        {
+            if (sender is FrameworkElement { ToolTip: string value } element)
+                element.ToolTip = new TextBlock { Text = value, TextWrapping = TextWrapping.Wrap, MaxWidth = 480 };
+        }
+
+        private void BtnClear_Click(object sender, RoutedEventArgs e)
+        {
+            TxtJsonEditor.Focus();
+            TxtJsonEditor.SelectAll();
+            TxtJsonEditor.SelectedText = "";
+            ToastService.Show(this, "已清空，按 Ctrl+Z 撤销");
+        }
+
+        private void BtnCopyCompact_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                CopyText(JsonToolService.Minify(GetEditorText()));
+            }
+            catch (JsonException ex)
+            {
+                ShowJsonFormatError(GetEditorText(), ex, locate: true);
+            }
+        }
+
+        private void CopyText(string value)
+        {
+            try
+            {
+                Clipboard.SetText(value);
+                ToastService.Show(this, value.Length == 0 ? "已复制空字符串" : "已复制");
+            }
+            catch (ExternalException)
+            {
+                ToastService.Show(this, "剪贴板正忙，请重试");
+            }
+        }
+
+        private void BtnCopyPath_Click(object sender, RoutedEventArgs e) => CopyText(TxtStatus.Text);
+
+        private void ShowGridPath(string path)
+        {
+            if (!GridContainer.IsEnabled || _currentNodes == null) return;
+            var field = ResolveField(path);
+            TxtStatus.Text = field.Path;
+            BtnCopyPath.Visibility = Visibility.Visible;
+        }
+
+        private (string Path, string? Key, JsonElement Value, JsonElement Row, JsonElement Array) ResolveField(string path)
+        {
+            if (_gridRoot.ValueKind == JsonValueKind.Undefined)
+                _gridRoot = JsonElement.Parse(GetEditorText());
+
+            var current = _gridRoot;
+            JsonElement parent = default, grandparent = default;
+            var display = new StringBuilder("$");
+            string? key = null;
+            foreach (var segment in ParseJsonPath(path))
+            {
+                grandparent = parent;
+                parent = current;
+                if (parent.ValueKind == JsonValueKind.Array)
+                {
+                    int index = int.Parse(segment.PropertyName!, CultureInfo.InvariantCulture);
+                    current = parent[index];
+                    display.Append('[').Append(index).Append(']');
+                    key = null;
+                }
+                else
+                {
+                    key = segment.PropertyName!;
+                    current = parent.GetProperty(key);
+                    if (key.Length > 0 && !char.IsDigit(key[0]) && key.All(c => char.IsLetterOrDigit(c) || c == '_'))
+                        display.Append('.').Append(key);
+                    else
+                        display.Append('[').Append(JsonSerializer.Serialize(key, EditorJsonOptions)).Append(']');
+                }
+            }
+            return key == null ? (display.ToString(), null, current, current, parent)
+                : (display.ToString(), key, current, parent, grandparent);
+        }
+
+        private static string CopyValue(JsonElement value)
+            => value.ValueKind == JsonValueKind.String ? value.GetString()! : value.GetRawText();
+
+        private static string ColumnValues(JsonElement array, string? key)
+        {
+            // 直接从原文读取整列，保留缺失字段的行位置。
+            return string.Join(Environment.NewLine, array.EnumerateArray().Select(row =>
+            {
+                if (key == null) return CopyValue(row);
+                return row.ValueKind == JsonValueKind.Object && row.TryGetProperty(key, out var value)
+                    ? CopyValue(value) : "";
+            }));
+        }
+
+        private void GridContainer_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+        {
+            var source = e.OriginalSource as DependencyObject;
+            while (source != null && source != GridContainer)
+            {
+                if (source is TextBox) return;
+                if (source is FrameworkElement { Tag: GridSearchTarget target } && GridContainer.IsEnabled)
+                {
+                    PrepareCopyMenu(target);
+                    return;
+                }
+                source = source is FrameworkContentElement content ? content.Parent : VisualTreeHelper.GetParent(source);
+            }
+            e.Handled = true;
+        }
+
+        private void PrepareCopyMenu(GridSearchTarget target)
+        {
+            var menu = GridContainer.ContextMenu;
+            menu.Items.Clear();
+            var field = ResolveField(target.Path);
+            void Add(string label, Func<string> read)
+            {
+                var item = new MenuItem { Header = label };
+                item.Click += (_, _) => CopyText(read());
+                menu.Items.Add(item);
+            }
+
+            Add("复制值", () => CopyValue(field.Value));
+            if (field.Key != null)
+            {
+                Add("复制字段名", () => field.Key);
+                Add("复制键值对", () => JsonSerializer.Serialize(field.Key, EditorJsonOptions) + ": " + field.Value.GetRawText());
+            }
+            Add("复制 JSONPath", () => field.Path);
+            if (field.Array.ValueKind == JsonValueKind.Array)
+            {
+                menu.Items.Add(new Separator());
+                Add("复制当前行 JSON", field.Row.GetRawText);
+                Add("复制整列值", () => ColumnValues(field.Array, field.Key));
+            }
+        }
+
         // ==================== 格式化 / 压缩 / 校验 ====================
 
         private void BtnBeautify_Click(object sender, RoutedEventArgs e)
         {
             try
             {
-                SetEditorText(BeautifyJsonForEditor(GetEditorText()));
+                var json = GetEditorText();
+                var formatted = BeautifyJsonForEditor(json);
+                ToggleSearchPanel(false);
+                ToggleGridSearchPanel(false);
+                ApplyAutoFormattedEditorText(json, formatted);
                 RebuildGridAfterProgrammaticTextChange("✅ 格式化完成");
                 ToastService.Show(this, "JSON 格式化完成");
             }
             catch (JsonException ex)
             {
-                SetStatus("JSON 格式错误，无法美化");
-                ShowJsonFormatError("左侧内容不是标准 JSON，无法美化。", ex, true);
+                ShowJsonFormatError(GetEditorText(), ex, locate: true);
             }
         }
 
@@ -3030,24 +3152,38 @@ namespace WpfApp1.Views
         {
             try
             {
-                SetEditorText(JsonToolService.Minify(GetEditorText()));
-                _isAutoBeautifySuppressed = true;
+                string compact = JsonToolService.Minify(GetEditorText());
+                ToggleSearchPanel(false);
+                ToggleGridSearchPanel(false);
+                SetEditorText(compact);
                 RebuildGridAfterProgrammaticTextChange("✅ 压缩完成");
                 ToastService.Show(this, "JSON 压缩完成");
             }
             catch (JsonException ex)
             {
-                SetStatus("JSON 格式错误，无法压缩");
-                ShowJsonFormatError("左侧内容不是标准 JSON，无法压缩。", ex, true);
+                ShowJsonFormatError(GetEditorText(), ex, locate: true);
             }
         }
 
         private void BtnValidate_Click(object sender, RoutedEventArgs e)
         {
-            var (isValid, message, _) = JsonToolService.Validate(GetEditorText());
-            SetStatus(isValid ? "✅ JSON 格式正确" : "❌ 格式错误");
-            if (isValid) ToastService.Show(this, message);
-            else MessageBox.Show(message, "校验失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+            string json = GetEditorText();
+            var result = JsonToolService.Validate(json);
+            if (result.isValid)
+            {
+                SetStatus("✅ JSON 格式正确");
+                ToastService.Show(this, result.message);
+                return;
+            }
+
+            try
+            {
+                using var _ = JsonDocument.Parse(json);
+            }
+            catch (JsonException ex)
+            {
+                ShowJsonFormatError(json, ex, locate: true);
+            }
         }
 
         // ==================== 文件导入导出 ====================
@@ -3056,30 +3192,49 @@ namespace WpfApp1.Views
         {
             var dlg = new OpenFileDialog { Filter = "JSON 文件|*.json|所有文件|*.*" };
             if (dlg.ShowDialog() == true)
+                ImportFile(dlg.FileName);
+        }
+
+        private void ContentLayout_DragOver(object sender, DragEventArgs e)
+        {
+            if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+            e.Effects = e.Data.GetData(DataFormats.FileDrop) is string[] { Length: 1 }
+                ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Handled = true;
+        }
+
+        private void ContentLayout_Drop(object sender, DragEventArgs e)
+        {
+            if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+            e.Handled = true;
+            if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: 1 } paths)
+                ImportFile(paths[0]);
+        }
+
+        private void ImportFile(string path)
+        {
+            try
             {
-                try
-                {
-                    string content = File.ReadAllText(dlg.FileName);
-                    content = RemoveUtf8Bom(content);
-                    string formatted = BeautifyJsonForEditor(content);
-                    SetEditorText(formatted);
-                    RebuildGridAfterProgrammaticTextChange($"✅ 已导入并自动美化: {Path.GetFileName(dlg.FileName)}");
-                    ToastService.Show(this, "JSON 已导入并自动美化");
-                }
-                catch (JsonException ex)
-                {
-                    SetStatus("导入失败：JSON 格式错误");
-                    ShowJsonFormatError("导入的文件不是标准 JSON，已取消导入。", ex, true);
-                }
-                catch (Exception ex)
-                {
-                    SetStatus("❌ 导入失败");
-                    MessageBox.Show(
-                        $"文件读取失败：\n{ex.Message}",
-                        "导入失败",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Error);
-                }
+                string content = File.ReadAllText(path);
+                LoadDocument(content, fromPaste: false);
+                if (_currentNodes != null)
+                    SetStatus($"✅ 已导入并自动美化: {Path.GetFileName(path)}");
+                ToastService.Show(this, "JSON 已导入并自动美化");
+            }
+            catch (JsonException ex)
+            {
+                int line = (int)(ex.LineNumber ?? 0) + 1;
+                SetStatus($"导入失败，第 {line} 行格式错误");
+                ToastService.Show(this, $"第 {line} 行格式错误，已保留原数据");
+            }
+            catch (Exception ex)
+            {
+                SetStatus("❌ 导入失败");
+                MessageBox.Show(
+                    $"文件读取失败：\n{ex.Message}",
+                    "导入失败",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
             }
         }
 
@@ -3183,20 +3338,30 @@ namespace WpfApp1.Views
             }
         }
 
-        private void ShowJsonFormatError(string message, JsonException ex, bool force)
+        private void ShowJsonFormatError(string json, JsonException ex, bool locate)
         {
-            int line = (int)(ex.LineNumber ?? 0) + 1;
-            long bytePosition = ex.BytePositionInLine ?? 0;
-            string signature = $"{line}:{bytePosition}:{ex.Message}";
-            if (!force && string.Equals(_lastJsonErrorSignature, signature, StringComparison.Ordinal))
-                return;
+            int line = (int)(ex.LineNumber ?? 0);
+            int start = 0;
+            for (int i = 0; i < line; i++)
+                start = json.IndexOf('\n', start) + 1;
 
-            _lastJsonErrorSignature = signature;
-            MessageBox.Show(
-                $"{message}\n\n位置：第 {line} 行，第 {bytePosition + 1} 个字符",
-                "JSON 格式错误",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
+            int bytes = (int)(ex.BytePositionInLine ?? 0);
+            int offset = start;
+            int column = 1;
+            foreach (var rune in json.AsSpan(start).EnumerateRunes())
+            {
+                if (bytes < rune.Utf8SequenceLength || rune.Value == '\n') break;
+                bytes -= rune.Utf8SequenceLength;
+                offset += rune.Utf16SequenceLength;
+                column++;
+            }
+            SetStatus($"格式错误，第 {line + 1} 行，第 {column} 列");
+            if (locate)
+            {
+                ToggleSearchPanel(false);
+                ToggleGridSearchPanel(false);
+                SelectEditorRange(offset, offset < json.Length && char.IsSurrogatePair(json, offset) ? 2 : 1);
+            }
         }
 
         private void BtnExportJson_Click(object sender, RoutedEventArgs e)
@@ -3230,6 +3395,10 @@ namespace WpfApp1.Views
             catch (Exception ex) { MessageBox.Show($"CSV 转换失败: {ex.Message}"); }
         }
 
-        private void SetStatus(string msg) => TxtStatus.Text = msg;
+        private void SetStatus(string msg)
+        {
+            TxtStatus.Text = msg;
+            BtnCopyPath.Visibility = Visibility.Collapsed;
+        }
     }
 }

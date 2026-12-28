@@ -32,8 +32,7 @@ public sealed class JsonSyntaxLayer : FrameworkElement
     private static readonly Brush Null = ColorBrush("#94A3B8");
     private static readonly Brush Punctuation = ColorBrush("#64748B");
     private static readonly Brush ComposingForeground = ColorBrush("#CBD5E1");
-    private static readonly Brush SearchLineBackground = ColorBrush("#FFEDD5");
-    private static readonly Brush SearchLineForeground = ColorBrush("#1E293B");
+    private static readonly Brush SearchBackground = ColorBrush("#2563B8");
 
     private readonly List<Token> _tokens = [];
     private readonly Dictionary<int, (int Start, DrawingGroup Drawing)> _lines = [];
@@ -44,8 +43,8 @@ public sealed class JsonSyntaxLayer : FrameworkElement
     private bool _isComposing;
     private bool _compositionSession;
     private bool _plainFallback;
-    private int _searchLineStart = -1;
-    private int _searchLineEnd = -1;
+    private int _searchStart;
+    private int _searchEnd;
 
     private readonly record struct Token(int Start, int Length, Brush Brush, bool Italic)
     {
@@ -60,22 +59,12 @@ public sealed class JsonSyntaxLayer : FrameworkElement
 
     public void SetSearchHighlight(int start, int length)
     {
-        _searchLineStart = -1;
-        _searchLineEnd = -1;
-        if (start >= 0 && start < _source.Length && length > 0)
-        {
-            _searchLineStart = _source.AsSpan(0, start).LastIndexOfAny('\r', '\n') + 1;
-            int last = start + Math.Min(length, _source.Length - start) - 1;
-            int nextBreak = _source.AsSpan(last).IndexOfAny('\r', '\n');
-            _searchLineEnd = nextBreak < 0 ? _source.Length : last + nextBreak;
-        }
+        _searchStart = Math.Max(0, start);
+        _searchEnd = start < 0 ? 0 : start + length;
 
         ClearLines();
         InvalidateVisual();
     }
-
-    private bool IsSearchLine(int start)
-        => _searchLineStart >= 0 && start >= _searchLineStart && start <= _searchLineEnd;
 
     private static void EditorChanged(DependencyObject source, DependencyPropertyChangedEventArgs args)
     {
@@ -177,8 +166,7 @@ public sealed class JsonSyntaxLayer : FrameworkElement
     {
         _tokens.Clear();
         ClearLines();
-        _searchLineStart = -1;
-        _searchLineEnd = -1;
+        _searchStart = _searchEnd = 0;
 
         _source = Editor?.Text ?? "";
         _plainFallback = _source.Length > MaxHighlightLength;
@@ -316,8 +304,7 @@ public sealed class JsonSyntaxLayer : FrameworkElement
             ApplyForeground();
         }
 
-        bool nativeText = _isComposing || _plainFallback;
-        if (nativeText && _searchLineStart < 0)
+        if (_isComposing || _plainFallback)
             return;
 
         int first = box.GetFirstVisibleLineIndex();
@@ -360,13 +347,7 @@ public sealed class JsonSyntaxLayer : FrameworkElement
         for (int line = first; line <= last; line++)
         {
             var cached = GetLine(line, box, typeface, dpi);
-            bool highlighted = IsSearchLine(cached.Start);
-            if (nativeText && !highlighted)
-                continue;
-
             double top = origin.Y + rect.Y + (line - first) * lineHeight;
-            if (highlighted)
-                dc.DrawRectangle(SearchLineBackground, null, new Rect(0, top, Math.Max(0, right), lineHeight));
 
             dc.PushTransform(new TranslateTransform(origin.X + rect.X, top));
             dc.DrawDrawing(cached.Drawing);
@@ -401,7 +382,7 @@ public sealed class JsonSyntaxLayer : FrameworkElement
                     FlowDirection.LeftToRight,
                     typeface,
                     box.FontSize,
-                    IsSearchLine(start) ? SearchLineForeground : Plain,
+                    Plain,
                     dpi);
 
                 int low = 0;
@@ -415,7 +396,7 @@ public sealed class JsonSyntaxLayer : FrameworkElement
                         high = middle;
                 }
 
-                for (int i = low; !IsSearchLine(start) && i < _tokens.Count && _tokens[i].Start < start + source.Length; i++)
+                for (int i = low; i < _tokens.Count && _tokens[i].Start < start + source.Length; i++)
                 {
                     var token = _tokens[i];
                     int from = Math.Max(0, token.Start - start);
@@ -426,6 +407,22 @@ public sealed class JsonSyntaxLayer : FrameworkElement
                     text.SetForegroundBrush(token.Brush, from, to - from);
                     if (token.Italic)
                         text.SetFontStyle(FontStyles.Italic, from, to - from);
+                }
+
+                // 按可视行裁剪命中区间，中文和自动换行都按实际字形宽度绘制。
+                int matchStart = Math.Max(0, _searchStart - start);
+                int matchEnd = Math.Min(source.Length, _searchEnd - start);
+                if (matchEnd > matchStart)
+                {
+                    int length = matchEnd - matchStart;
+                    var geometry = text.BuildHighlightGeometry(new Point(), matchStart, length);
+                    if (geometry != null)
+                    {
+                        var bounds = geometry.Bounds;
+                        bounds.Inflate(1, 0);
+                        dc.DrawRoundedRectangle(SearchBackground, null, bounds, 2, 2);
+                        text.SetForegroundBrush(Brushes.White, matchStart, length);
+                    }
                 }
 
                 dc.DrawText(text, new Point());

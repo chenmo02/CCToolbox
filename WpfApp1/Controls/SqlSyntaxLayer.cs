@@ -120,7 +120,9 @@ public sealed class SqlSyntaxLayer : FrameworkElement
         var origin = box.TranslatePoint(new Point(), this);
         var typeface = new Typeface(box.FontFamily, box.FontStyle, box.FontWeight, box.FontStretch);
         double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-        var layout = (right, dpi, box.FontFamily.Source, box.FontStyle, box.FontWeight, box.FontStretch, box.FontSize);
+        // Unwrapped lines keep their text and glyph positions when the viewport changes.
+        double wrapWidth = box.TextWrapping == TextWrapping.NoWrap ? 0 : right;
+        var layout = (wrapWidth, dpi, box.FontFamily.Source, box.FontStyle, box.FontWeight, box.FontStretch, box.FontSize);
         if (_layout != layout)
         {
             ClearLines();

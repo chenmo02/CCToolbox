@@ -29,6 +29,22 @@ public partial class QuickTablePage : Page
         TxtTableName.Text = string.Empty;
     }
 
+    private void Page_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (!e.WidthChanged) return;
+        bool stacked = e.NewSize.Width < 880;
+        Workspace.MinHeight = stacked ? 950 : 740;
+        SettingsWidth.Width = stacked ? new GridLength(0) : new GridLength(1.15, GridUnitType.Star);
+        Grid.SetColumn(SettingsCard, stacked ? 0 : 1);
+        Grid.SetRow(SettingsCard, stacked ? 1 : 0);
+        SourceCard.Margin = new Thickness(0, 0, stacked ? 0 : 12, 12);
+
+        Grid.SetRow(TxtStatus, stacked ? 1 : 0);
+        Grid.SetColumn(TxtStatus, stacked ? 0 : 1);
+        Grid.SetColumnSpan(TxtStatus, stacked ? 3 : 1);
+        TxtStatus.Margin = stacked ? new Thickness(0, 6, 0, 0) : new Thickness(14, 0, 6, 0);
+    }
+
     private void BtnParse_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -64,12 +80,12 @@ public partial class QuickTablePage : Page
 
     private void TxtInsert_TextChanged(object sender, TextChangedEventArgs e)
     {
+        TxtStatus.Text = string.Empty;
         if (_columns.Count == 0) return;
         _columns = [];
         GridColumns.ItemsSource = null;
         if (_tableNameFromInsert) TxtTableName.Clear();
         TxtOutput.Clear();
-        TxtStatus.Text = "请先解析字段名列表或 INSERT SQL";
     }
 
     private void BtnApplyType_Click(object sender, RoutedEventArgs e)
@@ -134,12 +150,13 @@ public partial class QuickTablePage : Page
             int nameStart = tableName.LastIndexOf('.') + 1;
             tableName = tableName[..nameStart] + QuickTableService.ApplyCase(tableName[nameStart..], GetCaseMode(CmbTableCase));
             TxtOutput.Text = QuickTableService.GenerateSql(GetDbType(), tableName,
-                _columns, ChkDrop.IsChecked == true, ChkQuote.IsChecked == true, TxtTableComment.Text);
-            TxtStatus.Text = "CREATE TABLE SQL 已生成";
+                _columns, ChkDrop.IsChecked == true, TxtTableComment.Text);
+            TxtStatus.Text = $"共 {_columns.Count} 个字段";
             ToastService.Show(this, "建表 SQL 已生成");
         }
         catch (Exception ex)
         {
+            TxtOutput.Clear();
             TxtStatus.Text = "生成失败：" + ex.Message;
             MessageBox.Show(ex.Message, "生成 SQL 失败", MessageBoxButton.OK, MessageBoxImage.Warning);
         }

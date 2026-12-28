@@ -93,6 +93,7 @@ namespace WpfApp1.Services
             set { _value = value; OnPropertyChanged(); }
         }
         public string NodeType { get; set; } = "";
+        public bool IsMissing { get; set; }
         public bool IsNested => NodeType is "Object" or "Array";
         public string NestedSummary { get; set; } = "";
         public ObservableCollection<JsonGridNode> NestedChildren { get; set; } = [];
@@ -316,6 +317,7 @@ namespace WpfApp1.Services
                     }
                     else
                     {
+                        cell.IsMissing = true;
                         cell.NodeType = "Null";
                         cell.Value = "";
                     }

@@ -88,7 +88,7 @@ namespace WpfApp1.Services
         /// 将 JSON 解析为 DataTable，用于网格展示和编辑
         /// 支持：数组对象 [{...}, {...}] 和单个对象 {...}
         /// </summary>
-        public static DataTable ParseToDataTable(string json)
+        public static DataTable ParseToDataTable(string json, string arrayValueHeader = "value")
         {
             var dt = new DataTable();
             using var doc = JsonDocument.Parse(json);
@@ -116,7 +116,7 @@ namespace WpfApp1.Services
                 if (columns.Count == 0 || hasNonObjectItem)
                 {
                     // 简单或混合数组统一保留每个元素的完整值，避免非对象元素丢失。
-                    dt.Columns.Add("value", typeof(string));
+                    dt.Columns.Add("value", typeof(string)).Caption = arrayValueHeader;
                     foreach (var item in root.EnumerateArray())
                         dt.Rows.Add(GetElementValue(item));
                     return dt;
@@ -312,9 +312,9 @@ namespace WpfApp1.Services
         /// <summary>
         /// 将 JSON 数组转为 CSV 字符串
         /// </summary>
-        public static string JsonToCsv(string json)
+        public static string JsonToCsv(string json, string arrayValueHeader = "value")
         {
-            var dt = ParseToDataTable(json);
+            var dt = ParseToDataTable(json, arrayValueHeader);
             using var writer = new StringWriter();
 
             // 用内层 using，确保 CsvWriter 在 ToString() 之前 Flush/Dispose，避免尾部内容丢失

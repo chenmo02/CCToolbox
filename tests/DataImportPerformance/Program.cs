@@ -143,9 +143,29 @@ internal static class Program
         Console.WriteLine($"UI heartbeat: {ticks} ticks, longest gap={longestGap:F0}ms");
         Check(ticks > 10 && longestGap < 1500, "UI blocked for more than 1.5 seconds");
 
+        string wideCsv = Path.Combine(directory, "wide.csv");
+        string headers = string.Join(",", Enumerable.Range(1, 60).Select(i => $"column_{i}"));
+        await File.WriteAllTextAsync(wideCsv, headers + "\n" + headers, new UTF8Encoding(true));
+        await (Task)Call(page, "LoadSelectedFileAsync", wideCsv)!;
+        var grid = Control<DataGrid>(page, "DgPreview");
+        Check(!grid.ColumnWidth.IsStar, "Wide tables should not resize every column with the window");
+        await (Task)Call(page, "GenerateSqlAsync")!;
+        int lines = output.Text.AsSpan().Count('\n') + 1;
+        foreach (int width in new[] { 1050, 720, 900, 1400 })
+        {
+            window.Width = width;
+            window.UpdateLayout();
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Check(output.LineCount == lines, "Resizing reflowed the SQL preview");
+        }
+        output.ScrollToHorizontalOffset(100);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Check(output.HorizontalOffset > 0, "Long SQL lines cannot be scrolled horizontally");
+
         string smallCsv = Path.Combine(directory, "small.csv");
         await File.WriteAllTextAsync(smallCsv, "id,name\n1,small\n2,完整显示\n", new UTF8Encoding(true));
         await (Task)Call(page, "LoadSelectedFileAsync", smallCsv)!;
+        Check(grid.ColumnWidth.IsStar, "Small tables did not recover proportional column sizing");
         Check(Field<string>(page, "_generatedSql") == "", "Loading another file retained old SQL");
         await (Task)Call(page, "GenerateSqlAsync")!;
         Check(output.Text == Field<string>(page, "_generatedSql") && output.Text.Contains("完整显示"), "Small file not displayed in full");

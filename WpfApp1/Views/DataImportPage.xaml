@@ -3,7 +3,7 @@
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:controls="clr-namespace:WpfApp1.Controls"
       xmlns:behaviors="clr-namespace:WpfApp1.Behaviors"
-      Background="{DynamicResource PageBackgroundAltBrush}" Foreground="#203454"
+      Background="{DynamicResource PageBackgroundAltBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
       UseLayoutRounding="True" AllowDrop="True" Focusable="True"
       Loaded="Page_Loaded" PreviewKeyDown="Page_PreviewKeyDown"
       DragEnter="Page_DragEnter" Drop="Page_Drop"
@@ -60,91 +60,61 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style x:Key="ImportCard" TargetType="Border">
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="BorderBrush" Value="#E1EBFA"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="12"/>
-            <Setter Property="Padding" Value="18"/>
-            <Setter Property="Margin" Value="0,0,0,14"/>
-        </Style>
         <Style x:Key="SectionTitle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="FontSize" Value="15"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="#172E54"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextDarkBrush}"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
-        <Style x:Key="FieldLabel" TargetType="TextBlock">
+        <Style x:Key="Hint" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Foreground" Value="#536887"/>
-            <Setter Property="Margin" Value="0,0,0,7"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
-        <Style x:Key="FileValue" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Foreground" Value="#304C76"/>
-            <Setter Property="Margin" Value="0,0,0,4"/>
-            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-        </Style>
-        <Style x:Key="ImportInput" TargetType="TextBox" BasedOn="{StaticResource TextBoxStandard}">
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="Foreground" Value="#203454"/>
-            <Setter Property="BorderBrush" Value="#DCE7F6"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Style x:Key="Details" TargetType="TextBlock" BasedOn="{StaticResource Hint}">
+            <Setter Property="Margin" Value="0,8,0,0"/>
+            <Style.Triggers>
+                <Trigger Property="Text" Value="">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                </Trigger>
+            </Style.Triggers>
         </Style>
         <Style x:Key="ImportCombo" TargetType="ComboBox" BasedOn="{StaticResource ComboBoxStandard}">
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="Foreground" Value="#203454"/>
-            <Setter Property="BorderBrush" Value="#DCE7F6"/>
+            <Setter Property="MinHeight" Value="34"/>
+            <Setter Property="Height" Value="34"/>
             <Setter Property="ItemContainerStyle" Value="{StaticResource ComboBoxItemStandard}"/>
         </Style>
-        <Style x:Key="ImportPrimary" TargetType="Button" BasedOn="{StaticResource ButtonPrimary}">
-            <Setter Property="Background" Value="#2475F5"/>
-            <Setter Property="MinHeight" Value="40"/>
-        </Style>
         <Style x:Key="ImportSecondary" TargetType="Button" BasedOn="{StaticResource ButtonPrimary}">
-            <Setter Property="Background" Value="#EDF4FF"/>
-            <Setter Property="Foreground" Value="#2563CE"/>
-            <Setter Property="Padding" Value="14,8"/>
-            <Setter Property="Margin" Value="8,0,0,6"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Background" Value="{DynamicResource PrimaryLightBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryDarkBrush}"/>
+            <Setter Property="Padding" Value="12,0"/>
+            <Setter Property="Margin" Value="8,0,0,0"/>
+            <Setter Property="Height" Value="32"/>
         </Style>
         <Style x:Key="ImportOption" TargetType="CheckBox">
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Height" Value="42"/>
-            <Setter Property="Margin" Value="0,0,8,8"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Foreground" Value="#536887"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="CheckBox">
-                        <Border x:Name="OptionBorder" Background="White" BorderBrush="#DCE7F6" BorderThickness="1" CornerRadius="7" Padding="12,0">
-                            <Grid VerticalAlignment="Center">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <Border x:Name="CheckBorder" Width="16" Height="16" CornerRadius="4" BorderBrush="#A7B8D0" BorderThickness="1" Background="White">
-                                    <Path x:Name="CheckMark" Data="M 3,7 L 6,10 L 12,4" Stroke="White" StrokeThickness="1.8" Visibility="Collapsed"/>
-                                </Border>
-                                <ContentPresenter Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True"/>
-                            </Grid>
-                        </Border>
+                        <StackPanel Orientation="Horizontal" Background="Transparent">
+                            <Border x:Name="Track" Width="32" Height="18" CornerRadius="9" Padding="3"
+                                    Background="{DynamicResource InputHoverBorderBrush}" Margin="0,0,7,0">
+                                <Ellipse x:Name="Thumb" Width="12" Height="12" Fill="White" HorizontalAlignment="Left"/>
+                            </Border>
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </StackPanel>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="OptionBorder" Property="Background" Value="#F0F6FF"/>
-                                <Setter TargetName="OptionBorder" Property="BorderBrush" Value="#C7DCFC"/>
-                                <Setter TargetName="CheckBorder" Property="Background" Value="#2475F5"/>
-                                <Setter TargetName="CheckBorder" Property="BorderBrush" Value="#2475F5"/>
-                                <Setter TargetName="CheckMark" Property="Visibility" Value="Visible"/>
-                                <Setter Property="Foreground" Value="#2563CE"/>
+                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource PrimaryBrush}"/>
+                                <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="OptionBorder" Property="BorderBrush" Value="#2475F5"/>
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="OptionBorder" Property="BorderBrush" Value="#2475F5"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="OptionBorder" Property="Opacity" Value="0.45"/>
+                                <Setter TargetName="Track" Property="Opacity" Value="0.8"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -176,274 +146,241 @@
     <Grid>
         <ScrollViewer x:Name="PageScroller" Style="{DynamicResource PageScrollViewerStyle}"
                       behaviors:ScrollViewerAssist.EnableHiddenWheelScroll="False"
-                      PreviewMouseWheel="PageScroller_PreviewMouseWheel" PreviewMouseDown="PageScroller_PreviewMouseDown"
-                      Padding="18,14,18,24" VerticalScrollBarVisibility="Auto"
-                      HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
-            <StackPanel>
-                <StackPanel Margin="0,0,0,14">
-                    <TextBlock FontSize="22" FontWeight="Bold" Foreground="#0F172A"><Run Language="zh-cn" Text="表格"/><Run Text="数据导入 SQL 生成器"/></TextBlock>
-                    <TextBlock Text="支持 Excel / CSV / DBF，支持 PostgreSQL / SQL Server / MySQL / Oracle，支持编辑后重新生成。"
-                               FontSize="12" Foreground="#94A3B8" Margin="0,4,0,0" TextWrapping="Wrap"/>
-                </StackPanel>
-                <Border Style="{StaticResource ImportCard}">
-                    <StackPanel>
-                        <DockPanel Margin="0,0,0,14">
-                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
-                                <TextBlock Text="文件导入" Style="{StaticResource SectionTitle}"/>
-                                <Border Background="#EFFAF7" BorderBrush="#D7F1E8" BorderThickness="1"
-                                        CornerRadius="5" Padding="10,3" Margin="12,0,0,0" VerticalAlignment="Center">
-                                    <TextBlock x:Name="TxtStatus" Text="就绪" FontSize="11" Foreground="#10B981"
-                                               MaxWidth="280" TextTrimming="CharacterEllipsis"
-                                               ToolTip="{Binding Text, RelativeSource={RelativeSource Mode=Self}}"/>
-                                </Border>
-                            </StackPanel>
-                            <TextBlock Text="支持拖拽文件到本页" FontSize="12" Foreground="#7B8EAD" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                      PreviewMouseWheel="PageScroller_PreviewMouseWheel" PreviewMouseDown="PageScroller_PreviewMouseDown">
+            <Border x:Name="Workspace" Height="{Binding ActualHeight, ElementName=PageScroller}" MinHeight="680" Padding="18,14,18,18">
+                <Grid x:Name="ImportLayout" SizeChanged="ImportLayout_SizeChanged">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition x:Name="SettingsColumn" Width="360"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="1.2*" MinHeight="360" MaxHeight="440"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <DockPanel Grid.ColumnSpan="2" Margin="0,0,0,14">
+                        <Button x:Name="BtnSelectFile" DockPanel.Dock="Right" Content="打开文件" VerticalAlignment="Center"
+                                Style="{DynamicResource ButtonPrimary}" Padding="16,8" FontWeight="SemiBold"
+                                ToolTip="打开文件 (Ctrl+O)&#10;CSV 自动识别编码和分隔符，DBF 可手动切换编码。" Click="BtnSelectFile_Click"/>
+                        <TextBlock x:Name="TxtStatus" DockPanel.Dock="Right" Margin="0,0,14,0" MaxWidth="200"
+                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource Hint}">
+                                    <Setter Property="TextWrapping" Value="NoWrap"/>
+                                    <Style.Triggers>
+                                        <Trigger Property="Text" Value="就绪"><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                            <TextBlock Text="临时数据建表" FontSize="22" FontWeight="Bold" Foreground="#0F172A"/>
+                            <TextBlock Text="导入 Excel、CSV 或 DBF 文件，编辑数据后生成建表和插入语句。"
+                                       FontSize="12" Foreground="#94A3B8" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </DockPanel>
+
+                    <Border x:Name="PreviewCard" Grid.Row="1" Style="{DynamicResource CardBorder}" Padding="16,12,16,14" Margin="0,0,12,12">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button x:Name="BtnExportCsv" Content="导出 CSV" Style="{StaticResource ImportSecondary}" Click="BtnExportCsv_Click"/>
+                                    <Button x:Name="BtnExportJson" Content="导出 JSON" Style="{StaticResource ImportSecondary}" Click="BtnExportJson_Click"/>
+                                </StackPanel>
+                                <TextBlock Text="数据预览" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock x:Name="TxtFileInfo" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="13"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding Text, ElementName=TxtFilePath}"/>
+                            </DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                                <DockPanel.Style>
+                                    <Style TargetType="DockPanel">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Text, ElementName=TxtFilePath}" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </DockPanel.Style>
+                                <StackPanel x:Name="PanelSheetSelect" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed" Margin="12,0,0,0">
+                                    <TextBlock Text="工作表" Style="{StaticResource Hint}" Margin="0,0,8,0"/>
+                                    <ComboBox x:Name="CbSheetList" Width="150" Style="{StaticResource ImportCombo}" SelectionChanged="CbSheetList_SelectionChanged"
+                                              ToolTip="{Binding SelectedItem, RelativeSource={RelativeSource Self}}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis"/>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel x:Name="PanelDbfEncoding" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed" Margin="12,0,0,0">
+                                    <TextBlock Text="DBF 编码" Style="{StaticResource Hint}" Margin="0,0,8,0"/>
+                                    <ComboBox x:Name="CbDbfEncoding" Width="150" Style="{StaticResource ImportCombo}" SelectionChanged="CbDbfEncoding_SelectionChanged"/>
+                                </StackPanel>
+                                <TextBox x:Name="TxtFilePath" Style="{StaticResource TextBoxStandard}" IsReadOnly="True"
+                                         MinHeight="34" Height="34" Padding="5,1" VerticalContentAlignment="Center"
+                                         ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                            </DockPanel>
+                            <TextBlock x:Name="TxtPreviewInfo" DockPanel.Dock="Bottom" Style="{StaticResource Details}"/>
+                            <Grid x:Name="FileLoadingPanel" DockPanel.Dock="Bottom" ClipToBounds="True" Visibility="{Binding Visibility, ElementName=ProgressLoad}">
+                                <DockPanel Margin="0,8,0,0">
+                                    <TextBlock DockPanel.Dock="Right" Margin="12,0,0,0">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource Hint}">
+                                                <Setter Property="Text" Value="{Binding Value, ElementName=ProgressLoad, StringFormat={}{0:0}%}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsIndeterminate, ElementName=ProgressLoad}" Value="True">
+                                                        <Setter Property="Text" Value="请稍候…"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <ProgressBar x:Name="ProgressLoad" VerticalAlignment="Center" Style="{StaticResource ImportProgress}" Minimum="0" Maximum="100" Visibility="Collapsed"/>
+                                </DockPanel>
+                            </Grid>
+                            <Grid>
+                                <DataGrid x:Name="DgPreview" AutoGenerateColumns="True" IsReadOnly="False"
+                                          CanUserAddRows="False" CanUserDeleteRows="False" CanUserReorderColumns="False" CanUserResizeRows="False"
+                                          EnableRowVirtualization="True" EnableColumnVirtualization="True"
+                                          RowHeaderWidth="0" ColumnWidth="*" MinColumnWidth="110"
+                                          Background="White" BorderThickness="1" BorderBrush="#DDE9F8" GridLinesVisibility="All"
+                                          HorizontalGridLinesBrush="#E7EEF8" VerticalGridLinesBrush="#E7EEF8"
+                                          FontSize="12" ColumnHeaderHeight="36" HeadersVisibility="Column"
+                                          RowBackground="White" AlternatingRowBackground="#F7FAFF"
+                                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                                          SelectionUnit="CellOrRowHeader" SelectionMode="Extended"
+                                          ColumnHeaderStyle="{StaticResource ImportColumnHeader}"
+                                          CellStyle="{StaticResource ImportCell}" RowStyle="{StaticResource ImportRow}"/>
+                                <Button Click="BtnSelectFile_Click" Cursor="Hand" IsEnabled="{Binding IsEnabled, ElementName=BtnSelectFile}"
+                                        AutomationProperties.Name="选择数据文件">
+                                    <Button.Style>
+                                        <Style TargetType="Button">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Grid Background="White">
+                                                            <Rectangle x:Name="DropArea" RadiusX="8" RadiusY="8" Fill="#F8FAFF"
+                                                                       Stroke="#BACAF0" StrokeDashArray="5 3"/>
+                                                            <StackPanel x:Name="DropPrompt" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                                <TextBlock Text="拖放文件到这里，或点击选择文件" TextAlignment="Center"
+                                                                           FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryDarkBrush}"/>
+                                                                <TextBlock Text="支持 .xlsx、.xls、.csv 和 .dbf 文件" Style="{StaticResource Hint}"
+                                                                           TextAlignment="Center" Margin="0,8,0,0"/>
+                                                            </StackPanel>
+                                                            <TextBlock x:Name="LoadingText" Text="正在读取文件…" Style="{StaticResource Hint}"
+                                                                       HorizontalAlignment="Center" Visibility="Collapsed"/>
+                                                        </Grid>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="DropArea" Property="Fill" Value="{DynamicResource PrimaryLightBrush}"/>
+                                                            </Trigger>
+                                                            <Trigger Property="IsEnabled" Value="False">
+                                                                <Setter TargetName="DropPrompt" Property="Visibility" Value="Collapsed"/>
+                                                                <Setter TargetName="LoadingText" Property="Visibility" Value="Visible"/>
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ItemsSource, ElementName=DgPreview}" Value="{x:Null}">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                            </Grid>
                         </DockPanel>
-                        <Grid x:Name="ImportLayout" SizeChanged="ImportLayout_SizeChanged">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition x:Name="FileInfoColumn" Width="270"/>
-                            </Grid.ColumnDefinitions>
+                    </Border>
+
+                    <Border x:Name="SettingsCard" Grid.Row="1" Grid.Column="1" Style="{DynamicResource CardBorder}" Padding="16,12,16,14" Margin="0,0,0,12">
+                        <Grid>
                             <Grid.RowDefinitions>
+                                <RowDefinition Height="32"/>
+                                <RowDefinition Height="*" MinHeight="100"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*" MinHeight="80"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
-                            <StackPanel>
-                                <Border Background="White" BorderBrush="White" BorderThickness="0" CornerRadius="8" Padding="0">
-                                    <StackPanel>
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBox x:Name="TxtFilePath" Style="{StaticResource ImportInput}" IsReadOnly="True"
-                                                     Text="请选择 Excel / CSV / DBF 文件..." Foreground="#8292AB"
-                                                     ToolTip="{Binding Text, RelativeSource={RelativeSource Mode=Self}}"/>
-                                            <Button x:Name="BtnSelectFile" Grid.Column="1" Style="{StaticResource ImportPrimary}" Margin="12,0,0,0" Click="BtnSelectFile_Click">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Path Width="17" Height="14" Stretch="Uniform" Stroke="White" StrokeThickness="1.5"
-                                                          Data="M 1,13 L 1,2 L 6,2 L 8,4 L 16,4 L 16,6 M 1,13 L 4,6 L 18,6 L 15,13 Z"
-                                                          Margin="0,0,8,0" VerticalAlignment="Center"/>
-                                                    <TextBlock Text="浏览..."/>
-                                                </StackPanel>
-                                            </Button>
-                                        </Grid>
-                                        <TextBlock Text="支持 .xlsx / .xls / .csv / .dbf。CSV 自动识别编码和分隔符，DBF 可手动切换编码。"
-                                                   FontSize="11" Foreground="#7B8EAD" TextWrapping="Wrap" Margin="0,10,0,0"/>
-                                    </StackPanel>
-                                </Border>
-                                <StackPanel x:Name="PanelSheetSelect" Visibility="Collapsed" Margin="0,14,0,0" MaxWidth="320" HorizontalAlignment="Left">
-                                    <TextBlock Text="选择 Sheet 工作表" Style="{StaticResource FieldLabel}" FontWeight="SemiBold"/>
-                                    <ComboBox x:Name="CbSheetList" Style="{StaticResource ImportCombo}" SelectionChanged="CbSheetList_SelectionChanged"/>
+                            <TextBlock Text="建表设置" Style="{StaticResource SectionTitle}"/>
+                            <StackPanel Grid.Row="1" VerticalAlignment="Center">
+                                <DockPanel Margin="0,0,0,12">
+                                    <TextBlock Text="目标数据库" Width="82" Style="{StaticResource Hint}" FontSize="13"/>
+                                    <ComboBox x:Name="CbDatabaseType" Style="{StaticResource ImportCombo}" SelectionChanged="DbType_Changed">
+                                        <ComboBoxItem Content="PostgreSQL" IsSelected="True"/>
+                                        <ComboBoxItem Content="SQL Server"/>
+                                        <ComboBoxItem Content="MySQL"/>
+                                        <ComboBoxItem Content="Oracle"/>
+                                    </ComboBox>
+                                </DockPanel>
+                                <DockPanel>
+                                    <TextBlock Text="表名" Width="82" Style="{StaticResource Hint}" FontSize="13"/>
+                                    <TextBox x:Name="TxtTableName" Style="{StaticResource TextBoxStandard}" Text="temp_table"
+                                             Height="34" MinHeight="34" Padding="5,1" VerticalContentAlignment="Center"/>
+                                </DockPanel>
+                            </StackPanel>
+                            <Border Grid.Row="2" Height="1" Background="{DynamicResource DividerBrush}"/>
+                            <UniformGrid Grid.Row="3" Columns="2" VerticalAlignment="Center">
+                                <CheckBox x:Name="ChkTemporaryTable" Content="生成临时表" IsChecked="True" Checked="TemporaryTable_Changed" Unchecked="TemporaryTable_Changed" Style="{StaticResource ImportOption}"/>
+                                <CheckBox x:Name="ChkDropIfExists" Content="生成 DROP TABLE" IsChecked="True" Style="{StaticResource ImportOption}"/>
+                                <CheckBox x:Name="ChkBatchInsert" Content="批量 INSERT" IsChecked="True" Style="{StaticResource ImportOption}"/>
+                                <CheckBox x:Name="ChkLimitFieldLength" Content="文本长度 1000" IsChecked="True" Style="{StaticResource ImportOption}"/>
+                            </UniformGrid>
+                            <TextBlock x:Name="TxtTableHint" Grid.Row="4" Style="{StaticResource Hint}" LineHeight="18" Margin="0,0,0,14"/>
+                            <Button x:Name="BtnGenerateSql" Grid.Row="5" Content="生成 SQL" Style="{DynamicResource ButtonPrimary}"
+                                    Height="36" FontWeight="SemiBold" ToolTip="生成 SQL (F5)" Click="BtnGenerateSql_Click"/>
+                        </Grid>
+                    </Border>
+
+                    <Border Grid.Row="3" Grid.ColumnSpan="2" Style="{DynamicResource CardBorder}" Padding="16,12,16,14">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button x:Name="BtnCopySql" Content="复制 SQL" Style="{StaticResource ImportSecondary}" Click="BtnCopySql_Click"/>
+                                    <Button x:Name="BtnSaveSql" Content="保存 SQL" Style="{StaticResource ImportSecondary}" Click="BtnSaveSql_Click"/>
                                 </StackPanel>
-                                <StackPanel x:Name="PanelDbfEncoding" Visibility="Collapsed" Margin="0,14,0,0">
-                                    <TextBlock Text="DBF 编码" Style="{StaticResource FieldLabel}"/>
-                                    <ComboBox x:Name="CbDbfEncoding" Style="{StaticResource ImportCombo}" SelectionChanged="CbDbfEncoding_SelectionChanged"/>
-                                </StackPanel>
-                                <Grid x:Name="FileLoadingPanel" ClipToBounds="True" Visibility="{Binding Visibility, ElementName=ProgressLoad}">
-                                <Border Background="#F4F8FF" CornerRadius="8" Padding="12,10" Margin="0,12,0,0">
-                                    <StackPanel>
-                                        <DockPanel Margin="0,0,0,8">
-                                            <TextBlock DockPanel.Dock="Right" FontSize="11" Foreground="#2475F5" Margin="12,0,0,0">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock">
-                                                        <Setter Property="Text" Value="{Binding Value, ElementName=ProgressLoad, StringFormat={}{0:0}%}"/>
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding IsIndeterminate, ElementName=ProgressLoad}" Value="True">
-                                                                <Setter Property="Text" Value="请稍候…"/>
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
-                                            <TextBlock Text="{Binding Text, ElementName=TxtStatus}" FontSize="11" Foreground="#536887"
-                                                       TextTrimming="CharacterEllipsis"/>
-                                        </DockPanel>
-                                        <ProgressBar x:Name="ProgressLoad" Style="{StaticResource ImportProgress}" Minimum="0" Maximum="100" Visibility="Collapsed"/>
-                                    </StackPanel>
-                                </Border>
+                                <TextBlock Text="SQL 预览" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock x:Name="TxtSqlStats" Style="{StaticResource Hint}" Margin="14,0,4,0"
+                                           TextTrimming="CharacterEllipsis" MaxHeight="48" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                            </DockPanel>
+                            <Border Background="#1E293B" CornerRadius="8" ClipToBounds="True">
+                                <Grid ClipToBounds="True">
+                                    <TextBox x:Name="TxtSqlOutput" IsReadOnly="True" IsUndoEnabled="False" TextWrapping="NoWrap" VerticalContentAlignment="Top"
+                                             VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" FontSize="13"
+                                             FontFamily="Consolas, 'Courier New'" IsInactiveSelectionHighlightEnabled="True"
+                                             SelectionBrush="#426A9D" SelectionOpacity="0.6" CaretBrush="#F59E0B"
+                                             Background="Transparent" Foreground="Transparent" Padding="12,8" BorderThickness="0" AcceptsReturn="True"/>
+                                    <controls:SqlSyntaxLayer Editor="{Binding ElementName=TxtSqlOutput}"/>
+                                    <TextBlock Text="-- 点击「生成 SQL」或按 F5，在这里预览脚本" Margin="14,12" VerticalAlignment="Top"
+                                               Foreground="#A4B6CE" FontSize="13" IsHitTestVisible="False">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Text, ElementName=TxtSqlOutput}" Value="">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
                                 </Grid>
-                            </StackPanel>
-                            <Border x:Name="FileInfoCard" Grid.Column="1" Background="#F4F8FF" CornerRadius="8" Padding="14,10" Margin="18,0,0,0">
-                                <StackPanel>
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                        <Path Width="16" Height="18" Stretch="Uniform" Stroke="#2475F5" StrokeThickness="1.5"
-                                              Data="M 2,1 L 10,1 L 15,6 L 15,18 L 2,18 Z M 10,1 L 10,6 L 15,6 M 5,10 L 12,10 M 5,13 L 12,13"
-                                              Margin="0,0,10,0" VerticalAlignment="Center"/>
-                                        <TextBlock Text="文件信息" FontSize="14" FontWeight="SemiBold" Foreground="#2563CE"/>
-                                    </StackPanel>
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="60"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto"/>
-                                            <RowDefinition Height="Auto"/>
-                                            <RowDefinition Height="Auto"/>
-                                            <RowDefinition Height="Auto"/>
-                                            <RowDefinition Height="Auto"/>
-                                        </Grid.RowDefinitions>
-                                        <TextBlock Text="文件名" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
-                                        <TextBlock x:Name="TxtFileInfo" Grid.Column="1" Text="尚未选择文件" Style="{StaticResource FileValue}"/>
-                                        <TextBlock Grid.Row="1" Text="大小" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
-                                        <TextBlock x:Name="TxtFileSize" Grid.Row="1" Grid.Column="1" Text="—" Style="{StaticResource FileValue}"/>
-                                        <TextBlock Grid.Row="2" Text="行数" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
-                                        <TextBlock x:Name="TxtRowCount" Grid.Row="2" Grid.Column="1" Text="—" Style="{StaticResource FileValue}"/>
-                                        <TextBlock Grid.Row="3" Text="列数" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
-                                        <TextBlock x:Name="TxtColumnCount" Grid.Row="3" Grid.Column="1" Text="—" Style="{StaticResource FileValue}"/>
-                                        <TextBlock Grid.Row="4" Text="Sheet" Style="{StaticResource FieldLabel}" Margin="0"/>
-                                        <TextBlock x:Name="TxtSheetName" Grid.Row="4" Grid.Column="1" Text="—" Style="{StaticResource FileValue}" Margin="0"/>
-                                    </Grid>
-                                </StackPanel>
                             </Border>
-                        </Grid>
-                    </StackPanel>
-                </Border>
-
-                <Border Style="{StaticResource ImportCard}">
-                    <StackPanel>
-                        <WrapPanel Margin="0,0,0,8">
-                            <StackPanel Orientation="Horizontal" Margin="0,0,20,6">
-                                <TextBlock Text="数据预览与编辑" Style="{StaticResource SectionTitle}"/>
-                            </StackPanel>
-                            <TextBlock Text="双击单元格即可修改，生成 SQL 时使用当前表格内容" FontSize="11" Foreground="#7B8EAD" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                        </WrapPanel>
-                        <Border Background="White" BorderBrush="White" BorderThickness="0" CornerRadius="8" Padding="0">
-                            <StackPanel>
-                                <Border Background="White" BorderBrush="#DDE9F8" BorderThickness="1" CornerRadius="0" Padding="0">
-                                    <Grid>
-                                        <DataGrid x:Name="DgPreview" AutoGenerateColumns="True" IsReadOnly="False"
-                                                  CanUserAddRows="False" CanUserDeleteRows="False" CanUserReorderColumns="False" CanUserResizeRows="False"
-                                                  EnableRowVirtualization="True" EnableColumnVirtualization="True"
-                                                  RowHeaderWidth="0" MinHeight="200" MaxHeight="300" ColumnWidth="*" MinColumnWidth="110"
-                                                  Background="White" BorderThickness="0" GridLinesVisibility="All"
-                                                  HorizontalGridLinesBrush="#E7EEF8" VerticalGridLinesBrush="#E7EEF8"
-                                                  FontSize="12" ColumnHeaderHeight="38" HeadersVisibility="Column"
-                                                  RowBackground="White" AlternatingRowBackground="#F7FAFF"
-                                                  HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
-                                                  SelectionUnit="CellOrRowHeader" SelectionMode="Extended"
-                                                  ColumnHeaderStyle="{StaticResource ImportColumnHeader}"
-                                                  CellStyle="{StaticResource ImportCell}" RowStyle="{StaticResource ImportRow}"/>
-                                        <TextBlock Text="导入文件后，在这里预览和编辑数据" FontSize="13" Foreground="#8292AB"
-                                                   Margin="0,38,0,0" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                                    <Style.Triggers><DataTrigger Binding="{Binding ItemsSource, ElementName=DgPreview}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                    </Grid>
-                                </Border>
-                                <Border CornerRadius="6" Padding="10,8" Margin="0,10,0,0">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Setter Property="Background" Value="#EFFAF7"/>
-                                            <Setter Property="BorderBrush" Value="#D7F1E8"/>
-                                            <Setter Property="BorderThickness" Value="1"/>
-                                            <Style.Triggers><DataTrigger Binding="{Binding ItemsSource, ElementName=DgPreview}" Value="{x:Null}">
-                                                <Setter Property="Background" Value="#F4F8FF"/><Setter Property="BorderBrush" Value="#E1EBFA"/>
-                                            </DataTrigger></Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
-                                    <TextBlock x:Name="TxtPreviewInfo" Text="请先选择数据文件" FontSize="11" Foreground="#7B8EAD" TextWrapping="Wrap"/>
-                                </Border>
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
-                </Border>
-
-                <Border Style="{StaticResource ImportCard}">
-                    <StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
-                            <TextBlock Text="SQL 生成配置" Style="{StaticResource SectionTitle}"/>
-                        </StackPanel>
-                        <Grid Margin="0,0,0,12">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <TextBlock Text="目标数据库类型" Style="{StaticResource FieldLabel}"/>
-                                <ComboBox x:Name="CbDatabaseType" Style="{StaticResource ImportCombo}" SelectionChanged="DbType_Changed">
-                                    <ComboBoxItem Content="PostgreSQL" IsSelected="True"/><ComboBoxItem Content="SQL Server"/><ComboBoxItem Content="MySQL"/><ComboBoxItem Content="Oracle"/>
-                                </ComboBox>
-                            </StackPanel>
-                            <StackPanel Grid.Column="2">
-                                <TextBlock Text="表名" Style="{StaticResource FieldLabel}"/>
-                                <TextBox x:Name="TxtTableName" Style="{StaticResource ImportInput}" Text="temp_table"/>
-                            </StackPanel>
-                            <Button x:Name="BtnGenerateSql" Grid.Column="3" Content="生成 SQL" Style="{StaticResource ImportPrimary}" FontWeight="SemiBold" MinWidth="136" Margin="20,0,0,0" VerticalAlignment="Bottom" Click="BtnGenerateSql_Click"/>
-                        </Grid>
-                        <TextBlock x:Name="TxtTableHint" Text="提示：PostgreSQL/MySQL 使用临时表语法，Oracle 使用全局临时表。" FontSize="11" Foreground="#7B8EAD" TextWrapping="Wrap" Margin="0,0,0,12"/>
-                        <WrapPanel ItemWidth="160" HorizontalAlignment="Left" Margin="0,0,0,-8">
-                            <CheckBox x:Name="ChkTemporaryTable" Content="生成临时表" IsChecked="True" Checked="TemporaryTable_Changed" Unchecked="TemporaryTable_Changed" Style="{StaticResource ImportOption}"/>
-                            <CheckBox x:Name="ChkDropIfExists" Content="生成 DROP TABLE" IsChecked="True" Style="{StaticResource ImportOption}"/>
-                            <CheckBox x:Name="ChkBatchInsert" Content="批量 INSERT" IsChecked="True" Style="{StaticResource ImportOption}"/>
-                            <CheckBox x:Name="ChkLimitFieldLength" Content="文本长度 1000" IsChecked="True" Style="{StaticResource ImportOption}"/>
-                        </WrapPanel>
-                    </StackPanel>
-                </Border>
-
-                <Border Style="{StaticResource ImportCard}" Margin="0">
-                    <StackPanel>
-                        <DockPanel Margin="0,0,0,10">
-                            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,16,6">
-                                <TextBlock Text="SQL 与导出" Style="{StaticResource SectionTitle}"/>
-                            </StackPanel>
-                            <WrapPanel HorizontalAlignment="Right">
-                                <Button x:Name="BtnCopySql" Content="复制 SQL" Style="{StaticResource ImportSecondary}" Click="BtnCopySql_Click"/>
-                                <Button x:Name="BtnSaveSql" Content="保存 SQL" Style="{StaticResource ImportSecondary}" Click="BtnSaveSql_Click"/>
-                                <Button x:Name="BtnExportCsv" Content="导出 CSV" Style="{StaticResource ImportSecondary}" Click="BtnExportCsv_Click"/>
-                                <Button x:Name="BtnExportJson" Content="导出 JSON" Style="{StaticResource ImportSecondary}" Click="BtnExportJson_Click"/>
-                            </WrapPanel>
                         </DockPanel>
-                        <TextBlock x:Name="TxtSqlStats" Text="" FontSize="12" Foreground="#7B8EAD" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                        <Border Height="600" Background="#1E293B" CornerRadius="8" ClipToBounds="True">
-                            <Grid>
-                                <TextBox x:Name="TxtSqlOutput" IsReadOnly="True" IsUndoEnabled="False" TextWrapping="Wrap" VerticalContentAlignment="Top"
-                                     VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" FontSize="13"
-                                     FontFamily="Consolas, 'Courier New'" IsInactiveSelectionHighlightEnabled="True"
-                                     SelectionBrush="#426A9D" SelectionOpacity="0.6" CaretBrush="#F59E0B"
-                                     Background="Transparent" Foreground="Transparent" Padding="12,8" BorderThickness="0" AcceptsReturn="True"/>
-                                <controls:SqlSyntaxLayer Editor="{Binding ElementName=TxtSqlOutput}"/>
-                            </Grid>
-                        </Border>
-                    </StackPanel>
-                </Border>
-            </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
         </ScrollViewer>
         <Border x:Name="SqlGeneratingOverlay" Background="#BFFFFFFF" Visibility="Collapsed">
             <Border HorizontalAlignment="Center" VerticalAlignment="Center" Background="White"
                     BorderBrush="#DDE9F8" BorderThickness="1" CornerRadius="12" Padding="32,24">
                 <StackPanel HorizontalAlignment="Center">
-                    <Grid Width="36" Height="36" Margin="0,0,0,16">
-                        <Grid x:Name="SqlLoadingSpinner">
-                        <Ellipse Stroke="#E1EBFA" StrokeThickness="3"/>
-                        <Path Stroke="#2475F5" StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                              Data="M 18,1.5 A 16.5,16.5 0 0 1 34.5,18" RenderTransformOrigin="0.5,0.5">
-                            <Path.RenderTransform><RotateTransform/></Path.RenderTransform>
-                            <Path.Style>
-                                <Style TargetType="Path">
-                                    <Style.Triggers>
-                                        <Trigger Property="IsVisible" Value="True">
-                                            <Trigger.EnterActions>
-                                                <BeginStoryboard Name="SqlLoadingAnimation">
-                                                    <Storyboard>
-                                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
-                                                                         From="0" To="360" Duration="0:0:0.9" RepeatBehavior="Forever"/>
-                                                    </Storyboard>
-                                                </BeginStoryboard>
-                                            </Trigger.EnterActions>
-                                            <Trigger.ExitActions><RemoveStoryboard BeginStoryboardName="SqlLoadingAnimation"/></Trigger.ExitActions>
-                                        </Trigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Path.Style>
-                        </Path>
-                        </Grid>
-                        <Path x:Name="SqlLoadingComplete" Visibility="Collapsed" Stroke="#10B981" StrokeThickness="3"
-                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                              Data="M 7,18 L 15,26 L 30,10"/>
-                    </Grid>
                     <TextBlock x:Name="TxtSqlLoadingTitle" Text="正在生成 SQL…" Foreground="#172E54" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center"/>
                     <TextBlock x:Name="TxtSqlLoadingHint" Text="数据较多时需要一些时间，请稍候" Foreground="#7B8EAD" FontSize="12" Margin="0,8,0,0" MinWidth="204" HorizontalAlignment="Center" TextAlignment="Center"/>
                 </StackPanel>

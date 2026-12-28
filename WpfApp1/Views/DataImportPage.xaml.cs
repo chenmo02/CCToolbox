@@ -15,10 +15,6 @@ namespace WpfApp1.Views
 {
     public partial class DataImportPage : Page
     {
-        private static readonly Brush SuccessBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#10B981"));
-        private static readonly Brush ErrorBrush = Brushes.Red;
-        private static readonly Brush MutedBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#9CA3AF"));
-
         private string? _currentFilePath;
         private string? _currentSheetName;
         private string? _currentDbfEncoding;
@@ -41,11 +37,15 @@ namespace WpfApp1.Views
 
         private void ImportLayout_SizeChanged(object sender, SizeChangedEventArgs e)
         {
-            bool compact = e.NewSize.Width < 700;
-            FileInfoColumn.Width = compact ? new GridLength(0) : new GridLength(270);
-            Grid.SetColumn(FileInfoCard, compact ? 0 : 1);
-            Grid.SetRow(FileInfoCard, compact ? 1 : 0);
-            FileInfoCard.Margin = compact ? new Thickness(0, 14, 0, 0) : new Thickness(18, 0, 0, 0);
+            if (!e.WidthChanged) return;
+            bool compact = e.NewSize.Width < 760;
+            bool alreadyStacked = Grid.GetRow(SettingsCard) == 2;
+            if (compact == alreadyStacked) return;
+            Workspace.MinHeight = compact ? 960 : 680;
+            SettingsColumn.Width = new GridLength(compact ? 0 : 360);
+            Grid.SetColumn(SettingsCard, compact ? 0 : 1);
+            Grid.SetRow(SettingsCard, compact ? 2 : 1);
+            PreviewCard.Margin = new Thickness(0, 0, compact ? 0 : 12, 12);
         }
 
         private void Page_Loaded(object sender, RoutedEventArgs e)
@@ -67,6 +67,7 @@ namespace WpfApp1.Views
             }
 
             ApplyDatabaseHint(forceTableName: true);
+            UpdateExportButtons();
             UpdateStatus("就绪");
             Keyboard.Focus(this);
         }
@@ -192,7 +193,6 @@ namespace WpfApp1.Views
             _currentFilePath = filePath;
             _currentSheetName = null;
             TxtFilePath.Text = filePath;
-            TxtFilePath.Foreground = Brushes.Black;
             TxtFileInfo.Text = Path.GetFileName(filePath);
 
             string ext = Path.GetExtension(filePath).ToLowerInvariant();
@@ -305,13 +305,18 @@ namespace WpfApp1.Views
                 UpdateStatus("正在准备数据预览…");
                 ShowProgress(0);
                 await Dispatcher.Yield(DispatcherPriority.Background);
+                // Star sizing makes WPF measure every column, including those outside the viewport.
+                DgPreview.ColumnWidth = _currentData.Columns.Count > 12
+                    ? new DataGridLength(130)
+                    : new DataGridLength(1, DataGridLengthUnitType.Star);
                 DgPreview.ItemsSource = _currentData.DefaultView;
 
                 long fileSize = new FileInfo(filePath).Length;
-                UpdateFileInfo(filePath, sheetName, fileSize, _currentData.Rows.Count, _currentData.Columns.Count);
-
-                TxtPreviewInfo.Text = $"已加载 {_currentData.Rows.Count:N0} 行 × {_currentData.Columns.Count:N0} 列，可直接编辑并重新生成 SQL。";
-                TxtPreviewInfo.Foreground = SuccessBrush;
+                string sizeLabel = fileSize >= 1024 * 1024
+                    ? $"{fileSize / 1024d / 1024d:F2} MB"
+                    : $"{fileSize / 1024d:F1} KB";
+                TxtPreviewInfo.Text = $"{_currentData.Rows.Count:N0} 行 × {_currentData.Columns.Count:N0} 列    {sizeLabel}    双击单元格可编辑数据";
+                TxtPreviewInfo.ClearValue(ForegroundProperty);
                 await Dispatcher.Yield(DispatcherPriority.ContextIdle);
                 UpdateStatus("文件加载完成");
                 ShowProgress(100);
@@ -398,8 +403,6 @@ namespace WpfApp1.Views
                 SetBusyState(true, "正在生成 SQL...");
                 ClearGeneratedSql();
                 TxtTableName.Text = tableName;
-                SqlLoadingSpinner.Visibility = Visibility.Visible;
-                SqlLoadingComplete.Visibility = Visibility.Collapsed;
                 TxtSqlLoadingTitle.Text = "正在生成 SQL…";
                 TxtSqlLoadingHint.Text = "数据较多时需要一些时间，请稍候";
                 SqlGeneratingOverlay.Visibility = Visibility.Visible;
@@ -425,15 +428,13 @@ namespace WpfApp1.Views
                 TxtSqlOutput.Text = result.Preview;
                 TxtSqlOutput.ScrollToHome();
 
-                TxtSqlStats.Text = $"数据库: {dbType}  |  表名: {tableName}  |  数据: {data.Rows.Count:N0} 行  |  SQL: {result.LineCount:N0} 行  |  {result.SizeKb:F1} KB";
+                TxtSqlStats.Text = $"{dbType}  |  {tableName}  |  {data.Rows.Count:N0} 行数据  |  {result.LineCount:N0} 行 SQL  |  {result.SizeKb:F1} KB";
                 if (result.Preview.Length < result.Sql.Length)
                     TxtSqlStats.Text += "  |  仅显示开头预览，复制和保存包含完整 SQL";
 
                 UpdateStatus("SQL 生成完成");
                 // Finish preview layout before showing success and fading out the overlay.
                 await Dispatcher.Yield(DispatcherPriority.ContextIdle);
-                SqlLoadingSpinner.Visibility = Visibility.Collapsed;
-                SqlLoadingComplete.Visibility = Visibility.Visible;
                 TxtSqlLoadingTitle.Text = "SQL 生成完成";
                 TxtSqlLoadingHint.Text = "可以预览、复制或保存 SQL";
                 var completion = new TaskCompletionSource();
@@ -466,7 +467,7 @@ namespace WpfApp1.Views
         {
             if (sql.AsSpan().Count('\n') + 1 <= 5000) return sql;
 
-            // Only large documents need a bounded preview before WPF wraps/highlights them.
+            // Only large documents need a bounded preview before WPF highlights them.
             int lines = 0;
             for (int i = 0; i < sql.Length; i++)
             {
@@ -679,27 +680,10 @@ namespace WpfApp1.Views
         {
             _currentData = null;
             DgPreview.ItemsSource = null;
-            TxtFileInfo.Text = "尚未选择文件";
-            TxtFileSize.Text = "—";
-            TxtRowCount.Text = "—";
-            TxtColumnCount.Text = "—";
-            TxtSheetName.Text = "—";
-            TxtPreviewInfo.Text = "请先选择数据文件";
-            TxtPreviewInfo.Foreground = MutedBrush;
+            TxtFileInfo.Text = "";
+            TxtFilePath.Clear();
+            TxtPreviewInfo.Text = "";
             ClearGeneratedSql();
-        }
-
-        private void UpdateFileInfo(string filePath, string? sheetName, long fileSize, int totalRows, int totalCols)
-        {
-            string fileName = Path.GetFileName(filePath);
-            string sizeLabel = fileSize >= 1024 * 1024
-                ? $"{fileSize / 1024d / 1024d:F2} MB"
-                : $"{fileSize / 1024d:F1} KB";
-            TxtFileInfo.Text = fileName;
-            TxtFileSize.Text = sizeLabel;
-            TxtRowCount.Text = $"{totalRows:N0}";
-            TxtColumnCount.Text = $"{totalCols:N0}";
-            TxtSheetName.Text = string.IsNullOrWhiteSpace(sheetName) ? "—" : sheetName;
         }
 
         private void CommitPendingGridEdits()
@@ -890,11 +874,8 @@ namespace WpfApp1.Views
         {
             _currentData = null;
             DgPreview.ItemsSource = null;
-            TxtRowCount.Text = "—";
-            TxtColumnCount.Text = "—";
-            TxtSheetName.Text = "—";
             TxtPreviewInfo.Text = $"解析失败: {ex.Message}";
-            TxtPreviewInfo.Foreground = ErrorBrush;
+            TxtPreviewInfo.SetResourceReference(ForegroundProperty, "ErrorBrush");
             UpdateStatus("加载失败");
             UpdateExportButtons();
             MessageBox.Show($"{title}：\n{ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);

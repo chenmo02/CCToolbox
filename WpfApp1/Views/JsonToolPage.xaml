@@ -78,6 +78,33 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="JsonAction" TargetType="Button">
+            <Setter Property="Foreground" Value="#334155"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="#DBEAFE"/>
+                                <Setter Property="Foreground" Value="#1D4ED8"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="#BFDBFE"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="#94A3B8"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Page.Resources>
 
     <Grid x:Name="RootLayout" Margin="18,14,18,24">
@@ -94,21 +121,21 @@
             </Grid.ColumnDefinitions>
             <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
                 <TextBlock FontSize="22" FontWeight="Bold" Foreground="#0F172A"><Run Text="JSON"/><Run Language="zh-cn" Text=" "/><Run Text="数据解析"/></TextBlock>
-                <TextBlock Text="支持 JSON 格式化、压缩、校验和表格编辑。"
+                <TextBlock Text="粘贴或拖入 JSON 文件，单击字段定位，右键复制。"
                            FontSize="12" Foreground="#94A3B8" Margin="0,4,0,0" TextWrapping="Wrap"/>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <Button Content="导入 JSON" Padding="16,8" FontWeight="SemiBold" Margin="0,0,8,0"
                         Style="{DynamicResource ButtonPrimary}" Click="BtnImportJson_Click"/>
                 <Button Content="导出 JSON" Padding="16,8" FontWeight="SemiBold" Margin="0,0,8,0"
-                        Style="{DynamicResource ButtonGhost}" Click="BtnExportJson_Click"/>
+                        Style="{DynamicResource ButtonGhost}" x:Name="BtnExportJson" Click="BtnExportJson_Click"/>
                 <Button Content="导出 CSV" Padding="16,8" FontWeight="SemiBold"
-                        Style="{DynamicResource ButtonGhost}" Click="BtnExportCsv_Click"/>
+                        Style="{DynamicResource ButtonGhost}" x:Name="BtnExportCsv" Click="BtnExportCsv_Click"/>
             </StackPanel>
         </Grid>
 
         <!-- 主内容：左 JSON 编辑器 + 右 GRID -->
-        <Grid x:Name="ContentLayout" Grid.Row="1">
+        <Grid x:Name="ContentLayout" Grid.Row="1" AllowDrop="True" PreviewDragOver="ContentLayout_DragOver" PreviewDrop="ContentLayout_Drop">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="LeftPanelColumn" Width="2*" MinWidth="250"/>
                 <ColumnDefinition x:Name="SplitterColumn" Width="8"/>
@@ -125,49 +152,52 @@
                     <Border DockPanel.Dock="Top" Background="#F8FAFC" Padding="10,6" CornerRadius="8,8,0,0"
                             BorderBrush="#E5E7EB" BorderThickness="0,0,0,1">
                         <DockPanel>
-                            <TextBlock Text="JSON" FontSize="13" FontWeight="Bold" Foreground="#1A56DB"
+                            <TextBlock Text="原文" FontSize="13" FontWeight="Bold" Foreground="#1A56DB"
                                        VerticalAlignment="Center" DockPanel.Dock="Left"/>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                <Button Content="🔍" Padding="8,3" FontSize="11" Margin="0,0,3,0" ToolTip="查找 (Ctrl+F)"
-                                        Background="#8B5CF6" Foreground="White" Style="{DynamicResource ButtonSmall}" Click="BtnToggleSearch_Click"/>
-                                <Button Content="美化" Padding="8,3" FontSize="11" Margin="0,0,3,0"
-                                        Background="#3B82F6" Foreground="White" Style="{DynamicResource ButtonSmall}" Click="BtnBeautify_Click"/>
-                                <Button Content="压缩" Padding="8,3" FontSize="11" Margin="0,0,3,0"
-                                        Background="#6B7280" Foreground="White" Style="{DynamicResource ButtonSmall}" Click="BtnMinify_Click"/>
-                                <Button Content="校验" Padding="8,3" FontSize="11"
-                                        Background="#10B981" Foreground="White" Style="{DynamicResource ButtonSmall}" Click="BtnValidate_Click"/>
-                            </StackPanel>
+                            <WrapPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button Content="查找" Padding="8,3" FontSize="12" Margin="0,0,2,0" ToolTip="查找 (Ctrl+F)"
+                                        Style="{StaticResource JsonAction}" Click="BtnToggleSearch_Click"/>
+                                <Button Content="美化" Padding="8,3" FontSize="12" Margin="0,0,2,0"
+                                        Style="{StaticResource JsonAction}" x:Name="BtnBeautify" Click="BtnBeautify_Click"/>
+                                <Button Content="压缩" Padding="8,3" FontSize="12" Margin="0,0,2,0"
+                                        Style="{StaticResource JsonAction}" x:Name="BtnMinify" Click="BtnMinify_Click"/>
+                                <Button Content="校验" Padding="8,3" FontSize="12"
+                                        Style="{StaticResource JsonAction}" x:Name="BtnValidate" Click="BtnValidate_Click"/>
+                                <Button Style="{StaticResource JsonAction}" x:Name="BtnCopyCompact" Content="复制压缩版" Padding="7,3" Margin="3,0,0,0" FontSize="11"
+                                        ToolTip="复制压缩后的 JSON，保留当前排版" Click="BtnCopyCompact_Click"/>
+                                <Button Style="{StaticResource JsonAction}" x:Name="BtnClear" Content="清空" Padding="7,3" Margin="3,0,0,0" FontSize="11"
+                                        ToolTip="清空后可按 Ctrl+Z 撤销" Click="BtnClear_Click"/>
+                            </WrapPanel>
                         </DockPanel>
                     </Border>
 
                     <!-- 搜索栏（默认隐藏，Ctrl+F 显示） -->
-                    <Border x:Name="SearchPanel" DockPanel.Dock="Top" Background="#FEF3C7" Padding="8,5"
-                            BorderBrush="#F59E0B" BorderThickness="0,0,0,1" Visibility="Collapsed">
+                    <Border x:Name="SearchPanel" DockPanel.Dock="Top" Background="#F1F5F9" Padding="8,5"
+                            BorderBrush="#CBD5E1" BorderThickness="0,0,0,1" Visibility="Collapsed">
                         <DockPanel>
                             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
-                                <TextBlock x:Name="TxtSearchCount" Text="" FontSize="11" Foreground="#92400E"
+                                <TextBlock x:Name="TxtSearchCount" Text="" MaxWidth="96" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" FontSize="11" Foreground="#334155"
                                            VerticalAlignment="Center" Margin="0,0,6,0"/>
                                 <Button Content="▲" Padding="6,2" FontSize="10" Margin="0,0,2,0" ToolTip="上一个 (Shift+Enter)"
-                                        Background="#F59E0B" Foreground="White" Style="{DynamicResource ButtonSmall}" Click="BtnSearchPrev_Click"/>
+                                        Style="{StaticResource JsonAction}" Click="BtnSearchPrev_Click"/>
                                 <Button Content="▼" Padding="6,2" FontSize="10" Margin="0,0,2,0" ToolTip="下一个 (Enter)"
-                                        Background="#F59E0B" Foreground="White" Style="{DynamicResource ButtonSmall}" Click="BtnSearchNext_Click"/>
+                                        Style="{StaticResource JsonAction}" Click="BtnSearchNext_Click"/>
                                 <Button Content="✕" Padding="6,2" FontSize="10" ToolTip="关闭 (Esc)"
-                                        Background="#EF4444" Foreground="White" Style="{DynamicResource ButtonSmall}" Click="BtnCloseSearch_Click"/>
+                                        Style="{StaticResource JsonAction}" Click="BtnCloseSearch_Click"/>
                             </StackPanel>
-                             <TextBlock Text="🔍" FontSize="13" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                             <TextBox x:Name="TxtSearchKeyword" Style="{StaticResource CompactSearchTextBox}" VerticalAlignment="Center"
-                                      Background="White" BorderBrush="#D97706" BorderThickness="1" MinWidth="150"
-                                      TextChanged="TxtSearchKeyword_TextChanged"
-                                      KeyDown="TxtSearchKeyword_KeyDown"/>
-                             <CheckBox x:Name="ChkSearchCaseSensitive"
+                             <CheckBox DockPanel.Dock="Right" x:Name="ChkSearchCaseSensitive"
                                        Content="Aa"
                                        FocusVisualStyle="{x:Null}"
-                                       Margin="8,0,0,0"
+                                       Margin="6,0,8,0"
                                        VerticalAlignment="Center"
-                                       Foreground="#92400E"
+                                       Foreground="#334155"
                                        ToolTip="区分大小写"
                                        Checked="SearchOptionChanged"
                                        Unchecked="SearchOptionChanged"/>
+                             <TextBox x:Name="TxtSearchKeyword" Style="{StaticResource CompactSearchTextBox}" VerticalAlignment="Center"
+                                      Background="White" BorderBrush="#CBD5E1" BorderThickness="1" MinWidth="28"
+                                      TextChanged="TxtSearchKeyword_TextChanged"
+                                      KeyDown="TxtSearchKeyword_KeyDown"/>
                          </DockPanel>
                      </Border>
 
@@ -202,60 +232,69 @@
                     <Border DockPanel.Dock="Top" Background="#F8FAFC" Padding="10,6" CornerRadius="8,8,0,0"
                             BorderBrush="#E5E7EB" BorderThickness="0,0,0,1">
                         <DockPanel>
-                            <TextBlock Text="GRID" FontSize="13" FontWeight="Bold" Foreground="#1A56DB"
+                            <TextBlock Text="数据视图" FontSize="13" FontWeight="Bold" Foreground="#1A56DB"
                                        VerticalAlignment="Center" DockPanel.Dock="Left"/>
-                            <TextBlock x:Name="TxtStatus" Text="就绪" FontSize="11" Foreground="#9CA3AF"
-                                       VerticalAlignment="Center" Margin="12,0,0,0" DockPanel.Dock="Left"/>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                <Button x:Name="BtnToggleGridEdit" Content="✏️ 开启编辑" Padding="8,3" FontSize="11" Margin="0,0,3,0"
-                                        Background="#F59E0B" Foreground="White" Style="{DynamicResource ButtonSmall}" Click="BtnToggleGridEdit_Click"/>
-                                <Button x:Name="BtnToggleGridFullscreen" Content="⛶ 全屏" Padding="8,3" FontSize="11" Margin="0,0,3,0"
-                                        Background="#2563EB" Foreground="White" Style="{DynamicResource ButtonSmall}" Click="BtnToggleGridFullscreen_Click"/>
-                                <Button Content="🔍" Padding="8,3" FontSize="11" Margin="0,0,3,0" ToolTip="GRID 查找 (Ctrl+F)"
-                                        Background="#8B5CF6" Foreground="White" Style="{DynamicResource ButtonSmall}" Click="BtnToggleGridSearch_Click"/>
-                                <Button Content="📂 全部展开" Padding="8,3" FontSize="11" Margin="0,0,3,0"
-                                        Background="#10B981" Foreground="White" Style="{DynamicResource ButtonSmall}" Click="BtnExpandAll_Click"/>
-                                <Button Content="📁 全部折叠" Padding="8,3" FontSize="11"
-                                        Background="#6B7280" Foreground="White" Style="{DynamicResource ButtonSmall}" Click="BtnCollapseAll_Click"/>
-                            </StackPanel>
+                            <WrapPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button x:Name="BtnToggleGridEdit" Content="开启编辑" Padding="8,3" FontSize="12" Margin="0,0,2,0"
+                                        Style="{StaticResource JsonAction}" Click="BtnToggleGridEdit_Click"/>
+                                <Button x:Name="BtnToggleGridFullscreen" Content="全屏" Padding="8,3" FontSize="12" Margin="0,0,2,0"
+                                        Style="{StaticResource JsonAction}" Click="BtnToggleGridFullscreen_Click"/>
+                                <Button Content="查找" Padding="8,3" FontSize="12" Margin="0,0,2,0" ToolTip="数据查找 (Ctrl+F)"
+                                        Style="{StaticResource JsonAction}" Click="BtnToggleGridSearch_Click"/>
+                                <Button Content="全部展开" Padding="8,3" FontSize="12" Margin="0,0,2,0"
+                                        Style="{StaticResource JsonAction}" Click="BtnExpandAll_Click"/>
+                                <Button Content="全部折叠" Padding="8,3" FontSize="12"
+                                        Style="{StaticResource JsonAction}" Click="BtnCollapseAll_Click"/>
+                            </WrapPanel>
                         </DockPanel>
                     </Border>
 
                     <!-- GRID 搜索栏（默认隐藏） -->
-                    <Border x:Name="GridSearchPanel" DockPanel.Dock="Top" Background="#EDE9FE" Padding="8,5"
-                            BorderBrush="#8B5CF6" BorderThickness="0,0,0,1" Visibility="Collapsed">
+                    <Border x:Name="GridSearchPanel" DockPanel.Dock="Top" Background="#F1F5F9" Padding="8,5"
+                            BorderBrush="#CBD5E1" BorderThickness="0,0,0,1" Visibility="Collapsed">
                         <DockPanel>
                             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
-                                <TextBlock x:Name="TxtGridSearchCount" Text="" FontSize="11" Foreground="#5B21B6"
+                                <TextBlock x:Name="TxtGridSearchCount" Text="" MaxWidth="96" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" FontSize="11" Foreground="#334155"
                                            VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <Button Content="▲" Padding="6,2" FontSize="10" Margin="0,0,2,0" ToolTip="上一个"
-                                        Background="#8B5CF6" Foreground="White" Style="{DynamicResource ButtonSmall}" Click="BtnGridSearchPrev_Click"/>
-                                <Button Content="▼" Padding="6,2" FontSize="10" Margin="0,0,2,0" ToolTip="下一个"
-                                        Background="#8B5CF6" Foreground="White" Style="{DynamicResource ButtonSmall}" Click="BtnGridSearchNext_Click"/>
+                                <Button Content="▲" Padding="6,2" FontSize="10" Margin="0,0,2,0" ToolTip="上一个 (Shift+Enter)"
+                                        Style="{StaticResource JsonAction}" Click="BtnGridSearchPrev_Click"/>
+                                <Button Content="▼" Padding="6,2" FontSize="10" Margin="0,0,2,0" ToolTip="下一个 (Enter)"
+                                        Style="{StaticResource JsonAction}" Click="BtnGridSearchNext_Click"/>
                                 <Button Content="✕" Padding="6,2" FontSize="10" ToolTip="关闭 (Esc)"
-                                        Background="#EF4444" Foreground="White" Style="{DynamicResource ButtonSmall}" Click="BtnCloseGridSearch_Click"/>
+                                        Style="{StaticResource JsonAction}" Click="BtnCloseGridSearch_Click"/>
                             </StackPanel>
-                            <TextBlock Text="🔍" FontSize="13" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <TextBox x:Name="TxtGridSearchKeyword" Style="{StaticResource CompactSearchTextBox}" VerticalAlignment="Center"
-                                     Background="White" BorderBrush="#7C3AED" BorderThickness="1" MinWidth="150"
-                                     TextChanged="TxtGridSearchKeyword_TextChanged"
-                                     KeyDown="TxtGridSearchKeyword_KeyDown"/>
-                            <CheckBox x:Name="ChkGridSearchCaseSensitive"
+                            <CheckBox DockPanel.Dock="Right" x:Name="ChkGridSearchCaseSensitive"
                                       Content="Aa"
                                       FocusVisualStyle="{x:Null}"
-                                      Margin="8,0,0,0"
+                                      Margin="6,0,8,0"
                                       VerticalAlignment="Center"
-                                      Foreground="#5B21B6"
+                                      Foreground="#334155"
                                       ToolTip="区分大小写"
                                       Checked="GridSearchOptionChanged"
                                       Unchecked="GridSearchOptionChanged"/>
+                            <TextBox x:Name="TxtGridSearchKeyword" Style="{StaticResource CompactSearchTextBox}" VerticalAlignment="Center"
+                                     Background="White" BorderBrush="#CBD5E1" BorderThickness="1" MinWidth="28"
+                                     TextChanged="TxtGridSearchKeyword_TextChanged"
+                                     KeyDown="TxtGridSearchKeyword_KeyDown"/>
                         </DockPanel>
                     </Border>
 
+                    <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" BorderBrush="#E2E8F0"
+                            Padding="12,7" Background="#F8FAFC" CornerRadius="0,0,8,8">
+                        <DockPanel>
+                            <Button Style="{StaticResource JsonAction}" x:Name="BtnCopyPath" Content="复制路径" DockPanel.Dock="Right" Visibility="Collapsed"
+                                    Padding="7,2" Margin="8,0,0,0" Click="BtnCopyPath_Click"/>
+                            <TextBlock x:Name="TxtStatus" Text="就绪" Foreground="#475569" FontSize="12"
+                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                        </DockPanel>
+                    </Border>
                     <!-- 嵌套网格 TreeView -->
                     <ScrollViewer x:Name="GridScrollViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                                   Padding="10,6">
-                        <StackPanel x:Name="GridContainer"/>
+                        <StackPanel x:Name="GridContainer" ContextMenuOpening="GridContainer_ContextMenuOpening">
+                            <StackPanel.ContextMenu><ContextMenu/></StackPanel.ContextMenu>
+                        </StackPanel>
                     </ScrollViewer>
                 </DockPanel>
             </Border>
