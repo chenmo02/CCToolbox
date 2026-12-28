@@ -535,6 +535,17 @@
             <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
         </Style>
 
+        <Style x:Key="IssueCell" TargetType="DataGridCell" BasedOn="{StaticResource DataGridCellStyle}">
+            <EventSetter Event="PreviewMouseRightButtonDown" Handler="IssueCell_RightButtonDown"/>
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="#E5EEFF"/>
+                    <Setter Property="BorderBrush" Value="#416FFF"/>
+                    <Setter Property="BorderThickness" Value="1"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
 
         <!-- ── 值转换器 ──────────────────────────────────────── -->
         <conv:BoolVisConverter x:Key="BoolVis"/>
@@ -1048,16 +1059,16 @@
                                         Text="存在待处理映射，请先处理高亮行后再继续"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                    <Button Content="⛨  忽略自动生成UUID" Style="{StaticResource MappingToolbarButton}"
+                                    <Button Content="忽略自动生成UUID" Style="{StaticResource MappingToolbarButton}"
                                         Padding="12,7" FontSize="12" Margin="0,0,10,0"
                                         Click="BtnIgnoreAllUuid_Click"/>
-                                    <Button Content="⟳  重新自动映射" Style="{StaticResource MappingToolbarButton}"
+                                    <Button Content="重新自动映射" Style="{StaticResource MappingToolbarButton}"
                                         Padding="12,7" FontSize="12" Margin="0,0,10,0"
                                         Click="BtnAutoMap_Click"/>
-                                    <Button x:Name="BtnNextUnconfirmed" Content="↓ 未确认" Style="{StaticResource MappingToolbarButton}"
+                                    <Button x:Name="BtnNextUnconfirmed" Content="未确认" Style="{StaticResource MappingToolbarButton}"
                                         Padding="12,7" FontSize="12" Margin="0,0,10,0"
                                         Click="BtnNextUnconfirmed_Click"/>
-                                    <Button Content="✓  全部确认" Style="{DynamicResource ButtonSuccess}" Background="#00B981"
+                                    <Button Content="全部确认" Style="{DynamicResource ButtonSuccess}" Background="#00B981"
                                         Padding="12,7" FontSize="12"
                                         Click="BtnConfirmAll_Click"/>
                                 </StackPanel>
@@ -1071,12 +1082,7 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="340"/>
                                 </Grid.ColumnDefinitions>
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Border Background="#287DFF" CornerRadius="7" Width="32" Height="32" Margin="0,0,12,0">
-                                        <TextBlock Text="▤" Foreground="White" FontSize="22" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                    </Border>
-                                    <TextBlock Text="字段映射列表" FontSize="16" FontWeight="SemiBold" Foreground="#233F69" VerticalAlignment="Center"/>
-                                </StackPanel>
+                                <TextBlock Text="字段映射列表" FontSize="16" FontWeight="SemiBold" Foreground="#233F69" VerticalAlignment="Center"/>
                                 <Border Grid.Column="1" BorderBrush="#E3ECF9" BorderThickness="1" CornerRadius="14" Background="#FBFDFF" Padding="12,5">
                                     <DockPanel>
                                         <TextBlock Text="⌕" FontSize="20" Foreground="#7792B7" Margin="0,0,8,0" VerticalAlignment="Center"/>
@@ -1660,9 +1666,6 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Border Background="#287DFF" CornerRadius="7" Width="32" Height="32" Margin="0,0,12,0">
-                                        <TextBlock Text="▤" Foreground="White" FontSize="22" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                    </Border>
                                     <TextBlock Text="错误明细" VerticalAlignment="Center"
                                                FontSize="16"
                                                FontWeight="SemiBold"
@@ -1728,37 +1731,43 @@
                                       Background="White"
                                       AlternationCount="2"
                                       ColumnHeaderStyle="{StaticResource DataGridHeaderStyle}"
-                                      CellStyle="{StaticResource DataGridCellStyle}"
+                                      CellStyle="{StaticResource IssueCell}"
                                       RowStyle="{StaticResource DataGridRowStyle}"
-                                      SelectionMode="Single"
-                                      SelectionUnit="FullRow"
+                                      SelectionMode="Extended"
+                                      SelectionUnit="Cell"
                                       VerticalScrollBarVisibility="Disabled"
                                       FontSize="12"
-                                      PreviewMouseWheel="DgIssues_PreviewMouseWheel"
-                                      PreviewKeyDown="DataGrid_PreviewKeyDown"
-                                      PreviewMouseRightButtonDown="DataGrid_PreviewMouseRightButtonDown">
+                                      PreviewMouseWheel="DgIssues_PreviewMouseWheel">
                                 <DataGrid.ContextMenu>
-                                    <ContextMenu Style="{StaticResource GridContextMenu}">
-                                        <MenuItem Header="复制当前单元格"
-                                                  Style="{StaticResource GridContextMenuItem}"
-                                                  Click="CopyCurrentCellMenu_Click"/>
-                                        <MenuItem Header="复制当前行"
-                                                  Style="{StaticResource GridContextMenuItem}"
-                                                  Click="CopyCurrentRowMenu_Click"/>
+                                    <ContextMenu Opened="IssueCopyMenu_Opened" HasDropShadow="False"
+                                                 Template="{StaticResource CopyMenuTemplate}"
+                                                 ItemContainerStyle="{StaticResource CopyMenuItem}">
+                                        <MenuItem Header="复制" Icon="&#xE8C8;" InputGestureText="Ctrl+C"
+                                                  Click="CopyIssues_Click"/>
+                                        <MenuItem x:Name="CopyIssuesWithHeaders" Header="复制并包含表头"
+                                                  Icon="&#xE80A;" Click="CopyIssues_Click"/>
+                                        <MenuItem x:Name="CopyIssueRow" Header="复制当前行" Click="CopyIssues_Click">
+                                            <MenuItem.Icon>
+                                                <Path Stroke="#416FFF" Fill="#416FFF" Data="M1,1 H15 V15 H1 Z M1,1 H15 V5.5 H1 Z M1,10.5 H15 V15 H1 Z"/>
+                                            </MenuItem.Icon>
+                                        </MenuItem>
+                                        <MenuItem x:Name="CopyIssueColumn" Header="复制当前列" Click="CopyIssues_Click">
+                                            <MenuItem.Icon>
+                                                <Path Stroke="#416FFF" Fill="#416FFF" Data="M1,1 H15 V15 H1 Z M1,1 H5.5 V15 H1 Z M10.5,1 H15 V15 H10.5 Z"/>
+                                            </MenuItem.Icon>
+                                        </MenuItem>
                                     </ContextMenu>
                                 </DataGrid.ContextMenu>
                                 <DataGrid.Columns>
                                     <!-- 序号 -->
-                                    <DataGridTextColumn Header="序号" Width="0.45*" MinWidth="52">
-                                        <DataGridTextColumn.Binding>
-                                            <Binding Path="RowNumber"/>
-                                        </DataGridTextColumn.Binding>
-                                    </DataGridTextColumn>
+                                    <DataGridTextColumn Header="序号" Width="0.45*" MinWidth="52"
+                                                        Binding="{Binding DisplayNumber, Mode=OneWay}" CanUserSort="False"/>
                                     <DataGridTextColumn Header="主键" Binding="{Binding PrimaryKeyDisplay}" Width="1.5*" MinWidth="180" ElementStyle="{StaticResource IssueCellText}"/>
                                     <DataGridTextColumn Header="源字段" Binding="{Binding SourceColumnName}" Width="1*" MinWidth="120" ElementStyle="{StaticResource IssueCellText}"/>
                                     <DataGridTextColumn Header="目标字段" Binding="{Binding TargetColumnName}" Width="1*" MinWidth="130" ElementStyle="{StaticResource IssueCellText}"/>
                                     <DataGridTextColumn Header="目标类型" Binding="{Binding TargetDataType}" Width="0.9*" MinWidth="120" ElementStyle="{StaticResource IssueCellText}"/>
-                                    <DataGridTemplateColumn Header="错误类型" Width="1.2*" MinWidth="150" SortMemberPath="ErrorType">
+                                    <DataGridTemplateColumn Header="错误类型" Width="1.2*" MinWidth="150" SortMemberPath="ErrorType"
+                                                            ClipboardContentBinding="{Binding ErrorType}">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <Border Style="{StaticResource IssueTypePill}" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -1770,7 +1779,9 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="实际值" Binding="{Binding ActualValue}" Width="1.1*" MinWidth="140" ElementStyle="{StaticResource IssueCellText}"/>
+                                    <DataGridTextColumn Header="实际值" Binding="{Binding ActualValue}" Width="1.1*" MinWidth="140"
+                                                        CopyingCellClipboardContent="ActualValue_CopyingCellClipboardContent"
+                                                        ElementStyle="{StaticResource IssueCellText}"/>
                                     <DataGridTextColumn Header="说明" Binding="{Binding Message}" Width="1.8*" MinWidth="180" ElementStyle="{StaticResource IssueCellText}"/>
                                 </DataGrid.Columns>
                             </DataGrid>

@@ -4,7 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="CC 工具箱" Height="700" Width="1100"
+        Title="CC 工具箱" d:Height="970" d:Width="1500"
         MinHeight="600" MinWidth="900"
         WindowStartupLocation="CenterScreen"
         Icon="pack://application:,,,/favicon.ico"

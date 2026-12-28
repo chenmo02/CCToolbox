@@ -9,29 +9,29 @@ internal static class UpdateInstaller
 {
     private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromMinutes(5) };
 
-    // 仅单文件版可原地替换。调试输出和旧清单仍可打开下载页。
-    public static bool CanInstall(UpdateManifest manifest) =>
+    // 仅单文件版可原地替换。调试版或缺少可信校验信息时只打开发布页。
+    public static bool CanInstall(ReleaseInfo release) =>
 #pragma warning disable IL3000 // 单文件发布时 Location 为空，正是这里需要的判断。
         typeof(UpdateInstaller).Assembly.Location.Length == 0 &&
 #pragma warning restore IL3000
         Environment.ProcessPath != null &&
-        manifest.Channel == VersionInfo.StableChannel &&
-        manifest.ParsedVersion > VersionInfo.CurrentVersion &&
-        manifest.Version == manifest.ParsedVersion.ToString(3) &&
-        manifest.Package is { Rid: "win-x64", Size: > 0 and <= 536870912, Sha256: { Length: 64 } hash } package &&
+        !release.Draft && !release.Prerelease &&
+        Version.TryParse(release.Version, out var version) && version > VersionInfo.CurrentVersion &&
+        version.Build >= 0 && release.Version == version.ToString(3) &&
+        release.Package is { Size: > 0 and <= 536870912, Sha256: { Length: 64 } hash } package &&
         hash.All(Uri.IsHexDigit) &&
-        package.Url == $"https://github.com/chenmo02/CCToolbox/releases/download/v{manifest.Version}/CCToolbox.exe";
+        package.Url == $"https://github.com/chenmo02/CCToolbox/releases/download/{release.Tag}/CCToolbox.exe";
 
-    private static string Cache(UpdateManifest manifest) =>
-        Path.Combine(UpdateSettingsService.DataDirectory, "Updates", manifest.Package!.Sha256!);
+    private static string Cache(ReleaseInfo release) =>
+        Path.Combine(UpdateSettingsService.DataDirectory, "Updates", release.Package!.Sha256!);
 
-    public static async Task DownloadAsync(UpdateManifest manifest, IProgress<long> progress, CancellationToken token)
+    public static async Task DownloadAsync(ReleaseInfo release, IProgress<long> progress, CancellationToken token)
     {
-        if (!CanInstall(manifest)) throw new InvalidDataException("此版本不支持自动安装。");
-        var package = manifest.Package!;
-        var directory = Directory.CreateDirectory(Cache(manifest)).FullName;
+        if (!CanInstall(release)) throw new InvalidDataException("此版本不支持自动安装。");
+        var package = release.Package!;
+        var directory = Directory.CreateDirectory(Cache(release)).FullName;
         var destination = Path.Combine(directory, "CCToolbox.new.exe");
-        if (File.Exists(destination) && await VerifyAsync(destination, manifest, token)) return;
+        if (File.Exists(destination) && await VerifyAsync(destination, release, token)) return;
 
         var temp = Path.Combine(directory, Path.GetRandomFileName());
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -43,7 +43,7 @@ internal static class UpdateInstaller
         if (uri.Scheme != "https" || uri.Host is not ("github.com" or "release-assets.githubusercontent.com" or "objects.githubusercontent.com"))
             throw new InvalidDataException("下载地址不属于 GitHub 发布服务。");
         if (response.Content.Headers.ContentLength is long length && length != package.Size)
-            throw new InvalidDataException("更新包大小与清单不符。");
+            throw new InvalidDataException("更新包大小与 GitHub 标注的大小不符。");
 
         try
         {
@@ -56,12 +56,12 @@ internal static class UpdateInstaller
                 while ((count = await input.ReadAsync(buffer, ct)) > 0)
                 {
                     received += count;
-                    if (received > package.Size) throw new InvalidDataException("更新包超出清单大小。");
+                    if (received > package.Size) throw new InvalidDataException("更新包超出 GitHub 标注的大小。");
                     await output.WriteAsync(buffer.AsMemory(0, count), ct);
                     progress.Report(received);
                 }
             }
-            if (!await VerifyAsync(temp, manifest, ct))
+            if (!await VerifyAsync(temp, release, ct))
                 throw new InvalidDataException("更新包大小、SHA-256 或版本校验失败。");
             ct.ThrowIfCancellationRequested();
             File.Move(temp, destination, true);
@@ -69,25 +69,25 @@ internal static class UpdateInstaller
         finally { File.Delete(temp); }
     }
 
-    private static async Task<bool> VerifyAsync(string path, UpdateManifest manifest, CancellationToken token)
+    private static async Task<bool> VerifyAsync(string path, ReleaseInfo release, CancellationToken token)
     {
         using var stream = File.OpenRead(path);
-        if (stream.Length != manifest.Package!.Size) return false;
+        if (stream.Length != release.Package!.Size) return false;
         string hash = Convert.ToHexString(await SHA256.HashDataAsync(stream, token));
         var info = FileVersionInfo.GetVersionInfo(path);
-        return hash.Equals(manifest.Package.Sha256, StringComparison.OrdinalIgnoreCase)
-            && info.ProductName == VersionInfo.ProductId && info.FileVersion == manifest.Version + ".0";
+        return hash.Equals(release.Package.Sha256, StringComparison.OrdinalIgnoreCase)
+            && info.ProductName == VersionInfo.ProductId && info.FileVersion == release.Version + ".0";
     }
 
-    public static void Start(UpdateManifest manifest)
+    public static void Start(ReleaseInfo release)
     {
-        if (!CanInstall(manifest)) throw new InvalidDataException("此版本不支持自动安装。");
+        if (!CanInstall(release)) throw new InvalidDataException("此版本不支持自动安装。");
         var target = Environment.ProcessPath!;
         // 在退出前确认当前目录可写，避免只读目录导致程序白白退出。
         using (new FileStream(Path.Combine(Path.GetDirectoryName(target)!, Path.GetRandomFileName()),
                               FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose)) { }
 
-        var directory = Cache(manifest);
+        var directory = Cache(release);
         const string name = "CCToolbox.Updater.exe";
         var helper = Path.Combine(directory, name);
         using var resource = typeof(UpdateInstaller).Assembly.GetManifestResourceStream(name)
@@ -97,7 +97,7 @@ internal static class UpdateInstaller
         {
             UseShellExecute = false,
             WorkingDirectory = directory,
-            ArgumentList = { Environment.ProcessId.ToString(), target, manifest.Version, manifest.Package!.Sha256! }
+            ArgumentList = { Environment.ProcessId.ToString(), target, release.Version, release.Package!.Sha256! }
         }) ?? throw new IOException("更新器未能启动。");
     }
 }

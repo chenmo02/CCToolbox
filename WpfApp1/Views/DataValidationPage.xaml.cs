@@ -98,6 +98,63 @@ namespace WpfApp1.Views
             });
         }
 
+        private void IssueCell_RightButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            var cell = (DataGridCell)sender;
+            if (!cell.IsSelected)
+            {
+                DgIssues.UnselectAllCells();
+                cell.IsSelected = true;
+            }
+            cell.Focus();
+            DgIssues.CurrentCell = new DataGridCellInfo(cell.DataContext, cell.Column);
+        }
+
+        private void IssueCopyMenu_Opened(object sender, RoutedEventArgs e)
+        {
+            foreach (MenuItem item in ((ContextMenu)sender).Items)
+                item.IsEnabled = DgIssues.SelectedCells.Count > 0;
+        }
+
+        private void CopyIssues_Click(object sender, RoutedEventArgs e)
+        {
+            if (DgIssues.SelectedCells.Count == 0) return;
+            var current = DgIssues.CurrentCell;
+            if (!DgIssues.SelectedCells.Contains(current)) current = DgIssues.SelectedCells[0];
+
+            if (sender == CopyIssueRow)
+            {
+                DgIssues.UnselectAllCells();
+                foreach (var column in DgIssues.Columns)
+                    DgIssues.SelectedCells.Add(new DataGridCellInfo(current.Item, column));
+            }
+            else if (sender == CopyIssueColumn)
+            {
+                DgIssues.UnselectAllCells();
+                foreach (var item in DgIssues.Items)
+                    DgIssues.SelectedCells.Add(new DataGridCellInfo(item, current.Column));
+            }
+
+            var mode = DgIssues.ClipboardCopyMode;
+            try
+            {
+                DgIssues.ClipboardCopyMode = sender == CopyIssuesWithHeaders
+                    ? DataGridClipboardCopyMode.IncludeHeader
+                    : DataGridClipboardCopyMode.ExcludeHeader;
+                ApplicationCommands.Copy.Execute(null, DgIssues);
+            }
+            finally
+            {
+                DgIssues.ClipboardCopyMode = mode;
+            }
+        }
+
+        private void ActualValue_CopyingCellClipboardContent(object sender, DataGridCellClipboardEventArgs e)
+        {
+            if (e.Item is DvIssue issue)
+                e.Content = issue.FullActualValue ?? issue.ActualValue;
+        }
+
         private void DataGrid_PreviewKeyDown(object sender, KeyEventArgs e)
         {
             if (sender is not DataGrid grid) return;
@@ -193,9 +250,6 @@ namespace WpfApp1.Views
             if (grid == DgMapping && item is DvMappingRow mapping)
                 return GetMappingCellText(mapping, column.DisplayIndex);
 
-            if (grid == DgIssues && item is DvIssue issue)
-                return GetIssueCellText(issue, column.DisplayIndex);
-
             return string.Empty;
         }
 
@@ -218,22 +272,6 @@ namespace WpfApp1.Views
                 7 => mapping.MatchReasonText,
                 8 => mapping.ConfidenceText,
                 9 => mapping.IsConfirmed ? "是" : "否",
-                _ => string.Empty
-            };
-        }
-
-        private static string GetIssueCellText(DvIssue issue, int columnIndex)
-        {
-            return columnIndex switch
-            {
-                0 => issue.RowNumber.ToString(),
-                1 => issue.PrimaryKeyDisplay ?? string.Empty,
-                2 => issue.SourceColumnName ?? string.Empty,
-                3 => issue.TargetColumnName,
-                4 => issue.TargetDataType,
-                5 => issue.ErrorType,
-                6 => issue.ActualValue ?? string.Empty,
-                7 => issue.Message,
                 _ => string.Empty
             };
         }
@@ -1637,7 +1675,8 @@ namespace WpfApp1.Views
 
         private void BtnAddSelectedActualValue_Click(object sender, RoutedEventArgs e)
         {
-            if (DgIssues.SelectedItem is not DvIssue issue)
+            if (DgIssues.SelectedCells.Count == 0 || DgIssues.SelectedCells[0].Item is not DvIssue issue ||
+                DgIssues.SelectedCells.Any(cell => cell.Item != issue))
             {
                 SetStatus("请先在错误列表中选中一条带实际值的记录", true);
                 return;
@@ -1779,11 +1818,12 @@ namespace WpfApp1.Views
             if (_currentPage < 1)
                 _currentPage = 1;
 
-            // 保留原始记录，供选中实际值和复制操作使用。
-            DgIssues.ItemsSource = _allFilteredIssues
-                .Skip((_currentPage - 1) * _pageSize)
-                .Take(_pageSize)
-                .ToList();
+            int offset = (_currentPage - 1) * _pageSize;
+            var pageIssues = _allFilteredIssues.Skip(offset).Take(_pageSize).ToList();
+            for (int i = 0; i < pageIssues.Count; i++)
+                pageIssues[i].DisplayNumber = offset + i + 1;
+
+            DgIssues.ItemsSource = pageIssues;
 
             foreach (var column in DgIssues.Columns)
             {

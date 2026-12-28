@@ -8,10 +8,7 @@ namespace WpfApp1.Services;
 public static class VersionInfo
 {
     public const string ProductId = "CCToolbox";
-    public const string StableChannel = "stable";
-    public const string DefaultManifestUrl = "https://chenmo02.github.io/CCToolbox/updates/stable/latest.json";
-    /// <summary>同仓库的备用清单源：Pages 被代理/缓存拦截时自动回退，仅对默认更新源生效。</summary>
-    public const string FallbackManifestUrl = "https://raw.githubusercontent.com/chenmo02/CCToolbox/main/updates/stable/latest.json";
+    public const string LatestReleaseApi = "https://api.github.com/repos/chenmo02/CCToolbox/releases/latest";
     public const string DefaultDownloadUrl = "https://github.com/chenmo02/CCToolbox/releases/latest";
 
     static VersionInfo()
@@ -29,12 +26,6 @@ public static class VersionInfo
 
     /// <summary>编译时写入的发布日期，取不到时返回「未知」。</summary>
     public static string ReleaseDate { get; }
-
-    /// <summary>解析清单版本号；无法解析时返回 0.0.0，由调用方判定为无效清单。</summary>
-    public static Version Parse(string? value) =>
-        Version.TryParse((value ?? string.Empty).Trim(), out var parsed)
-            ? Normalize(parsed)
-            : new Version(0, 0, 0);
 
     private static Version ResolveVersion()
     {

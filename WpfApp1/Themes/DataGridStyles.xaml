@@ -4,6 +4,47 @@
 
     <!-- ==================== 现代简洁 DataGrid 样式设计 ==================== -->
 
+    <ControlTemplate x:Key="CopyMenuTemplate" TargetType="ContextMenu">
+        <Grid Margin="8,6,8,10" MinWidth="190">
+            <Border CornerRadius="12" Background="White" BorderBrush="#D8E3F4" BorderThickness="1">
+                <Border.Effect>
+                    <DropShadowEffect Color="#102552" ShadowDepth="2" BlurRadius="8" Opacity="0.18"/>
+                </Border.Effect>
+            </Border>
+            <StackPanel Margin="6" IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+        </Grid>
+    </ControlTemplate>
+    <Style x:Key="CopyMenuItem" TargetType="MenuItem">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Foreground" Value="#243D67"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="MenuItem">
+                    <Border x:Name="Item" Background="Transparent" CornerRadius="7" Padding="10,0" MinHeight="34">
+                        <DockPanel VerticalAlignment="Center">
+                            <ContentPresenter ContentSource="Icon" TextElement.FontFamily="Segoe MDL2 Assets"
+                                              TextElement.Foreground="#416FFF" TextElement.FontSize="15"
+                                              VerticalAlignment="Center" Width="16" Margin="0,0,10,0"/>
+                            <TextBlock DockPanel.Dock="Right" Text="{TemplateBinding InputGestureText}"
+                                       Foreground="#64748B" FontSize="12" VerticalAlignment="Center"/>
+                            <ContentPresenter ContentSource="Header" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="Item" Property="Background" Value="#EDF3FF"/>
+                            <Setter Property="Foreground" Value="#3152D9"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Item" Property="Opacity" Value="0.45"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- 表头 Drag 调整列宽抓手 -->
     <Style x:Key="ModernHeaderGripper" TargetType="primitives:Thumb">
         <Setter Property="Width" Value="8"/>

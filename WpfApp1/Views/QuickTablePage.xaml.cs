@@ -10,6 +10,7 @@ public partial class QuickTablePage : Page
     private List<QuickTableColumn> _columns = [];
     private string _baseTableName = string.Empty;
     private bool _updatingTableName;
+    private bool _tableNameFromInsert;
 
     public QuickTablePage()
     {
@@ -32,23 +33,43 @@ public partial class QuickTablePage : Page
     {
         try
         {
-            var parsed = InsertStatementParser.Parse(TxtInsert.Text);
-            string tableName = InsertStatementParser.ExtractTableName(TxtInsert.Text);
-            _baseTableName = StripIdentifier(tableName);
-            ApplyTablePrefix();
-            _columns = QuickTableService.InferColumns(parsed.Headers, parsed.Rows);
+            string input = TxtInsert.Text;
+            if (input.Contains('('))
+            {
+                var parsed = InsertStatementParser.Parse(input);
+                _baseTableName = StripIdentifier(InsertStatementParser.ExtractTableName(input));
+                ApplyTablePrefix();
+                _tableNameFromInsert = true;
+                _columns = QuickTableService.InferColumns(parsed.Headers, parsed.Rows);
+                TxtStatus.Text = $"已解析 {_columns.Count} 个字段、{parsed.Rows.Count} 行" +
+                                 (string.IsNullOrWhiteSpace(parsed.Warning) ? string.Empty : $"；警告：{parsed.Warning}");
+            }
+            else
+            {
+                _columns = QuickTableService.ParseFieldList(input);
+                TxtStatus.Text = $"已解析 {_columns.Count} 个字段，默认 varchar(1000)" +
+                                 (string.IsNullOrWhiteSpace(TxtTableName.Text) ? "，请填写表名" : "");
+            }
             ApplyCaseToColumns();
             GridColumns.ItemsSource = _columns;
-            TxtStatus.Text = $"已解析 {_columns.Count} 个字段、{parsed.Rows.Count} 行" +
-                             (string.IsNullOrWhiteSpace(parsed.Warning) ? string.Empty : $"；警告：{parsed.Warning}");
             TxtOutput.Clear();
             ToastService.Show(this, TxtStatus.Text);
         }
         catch (Exception ex)
         {
             TxtStatus.Text = "解析失败：" + ex.Message;
-            MessageBox.Show(ex.Message, "解析 INSERT 失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(ex.Message, "解析失败", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+    }
+
+    private void TxtInsert_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_columns.Count == 0) return;
+        _columns = [];
+        GridColumns.ItemsSource = null;
+        if (_tableNameFromInsert) TxtTableName.Clear();
+        TxtOutput.Clear();
+        TxtStatus.Text = "请先解析字段名列表或 INSERT SQL";
     }
 
     private void BtnApplyType_Click(object sender, RoutedEventArgs e)
@@ -60,7 +81,7 @@ public partial class QuickTablePage : Page
     {
         if (_columns.Count == 0)
         {
-            MessageBox.Show("请先解析 INSERT SQL。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show("请先解析字段名列表或 INSERT SQL。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -88,7 +109,7 @@ public partial class QuickTablePage : Page
     {
         if (_columns.Count == 0)
         {
-            if (showEmptyMessage) MessageBox.Show("请先解析 INSERT SQL。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+            if (showEmptyMessage) MessageBox.Show("请先解析字段名列表或 INSERT SQL。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -107,7 +128,7 @@ public partial class QuickTablePage : Page
     {
         try
         {
-            if (_columns.Count == 0) throw new InvalidOperationException("请先解析 INSERT SQL。");
+            if (_columns.Count == 0) throw new InvalidOperationException("请先解析字段名列表或 INSERT SQL。");
             if (!CommitColumnEdits()) return;
             string tableName = TxtTableName.Text.Trim();
             int nameStart = tableName.LastIndexOf('.') + 1;
@@ -201,6 +222,7 @@ public partial class QuickTablePage : Page
     private void TxtTableName_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (_updatingTableName) return;
+        _tableNameFromInsert = false;
         _baseTableName = TxtTableName.Text;
         string prefix = TxtTablePrefix?.Text.Trim() ?? string.Empty;
         int nameStart = _baseTableName.LastIndexOf('.') + 1;

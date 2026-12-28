@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace WpfApp1.Services;
 
@@ -30,6 +31,27 @@ public sealed class QuickTableColumn
 public static class QuickTableService
 {
     public static readonly string[] TypeChoices = ["varchar", "text", "bigint", "numeric", "timestamp", "boolean"];
+
+    public static List<QuickTableColumn> ParseFieldList(string input)
+    {
+        if (string.IsNullOrWhiteSpace(input))
+            throw new InvalidOperationException("请粘贴字段名列表或 INSERT INTO 语句。");
+
+        var headers = input.Split([',', '，'], StringSplitOptions.TrimEntries);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < headers.Length; i++)
+        {
+            string name = headers[i];
+            if (name.Length == 0)
+                throw new InvalidOperationException($"第 {i + 1} 个字段名为空，请检查逗号位置。");
+            if (!Regex.IsMatch(name, @"^[\p{L}_][\p{L}\p{M}\p{Nd}_$]*$"))
+                throw new InvalidOperationException($"第 {i + 1} 项不是有效的字段名，请用逗号分隔字段名，例如 id,name,age。");
+            if (!seen.Add(name))
+                throw new InvalidOperationException($"字段名重复：{name}，请修改后重新解析。");
+        }
+
+        return InferColumns(headers, []);
+    }
 
     public static string NormalizeType(string? type)
     {

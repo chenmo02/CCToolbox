@@ -3,52 +3,40 @@ using System.Text.Json.Serialization;
 
 namespace WpfApp1.Services;
 
-/// <summary>更新清单（latest.json）的数据契约。</summary>
-public sealed class UpdateManifest
+public sealed class ReleaseInfo
 {
-    public int Schema { get; set; }
-    public string Product { get; set; } = string.Empty;
-    public string Channel { get; set; } = VersionInfo.StableChannel;
-    public string Version { get; set; } = string.Empty;
-    public string ReleaseDate { get; set; } = string.Empty;
-    public string? MinimumVersion { get; set; }
-    public bool Mandatory { get; set; }
-    public string? DownloadUrl { get; set; }
-    public string? ReleaseNotesUrl { get; set; }
-    private List<string> _changelog = new();
+    [JsonPropertyName("tag_name")]
+    public string Tag { get; init; } = "";
 
-    public List<string> Changelog
-    {
-        get => _changelog;
-        set => _changelog = value ?? new List<string>();
-    }
+    [JsonPropertyName("published_at")]
+    public DateTimeOffset? PublishedAt { get; init; }
 
-    public UpdatePackage? Package { get; set; }
+    public bool Draft { get; init; }
+    public bool Prerelease { get; init; }
+    public string? Body { get; init; }
+    public List<ReleaseAsset>? Assets { get; init; }
 
-    [JsonIgnore]
-    public Version ParsedVersion => VersionInfo.Parse(Version);
-
-    [JsonIgnore]
-    public IReadOnlyList<string> Notes => _changelog.Count > 0
-        ? _changelog
-        : new[] { "本次更新内容请查看发布页面。" };
+    public string Version => Tag.StartsWith('v') || Tag.StartsWith('V') ? Tag[1..] : Tag;
+    public ReleaseAsset? Package => Assets?.FirstOrDefault(asset => asset.Name == "CCToolbox.exe");
 }
 
-/// <summary>缺少完整包信息时只提供手动下载。</summary>
-public sealed class UpdatePackage
+public sealed class ReleaseAsset
 {
-    public string? Url { get; set; }
-    public long Size { get; set; }
-    public string? Sha256 { get; set; }
-    public string? Rid { get; set; }
+    public string? Name { get; init; }
+    public long Size { get; init; }
+    public string? Digest { get; init; }
+
+    [JsonPropertyName("browser_download_url")]
+    public string? Url { get; init; }
+
+    public string? Sha256 => Digest?.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) == true
+        ? Digest[7..] : null;
 }
 
 /// <summary>更新相关用户设置，独立于 settings.json 存储。</summary>
 public sealed class UpdateSettings
 {
     public bool AutoCheck { get; set; } = true;
-    public string Channel { get; set; } = VersionInfo.StableChannel;
-    public string ManifestUrl { get; set; } = VersionInfo.DefaultManifestUrl;
     public string? SkippedVersion { get; set; }
     public DateTimeOffset? LastCheckedAt { get; set; }
 }
@@ -64,9 +52,8 @@ public enum UpdateCheckStatus
 public sealed class UpdateCheckResult
 {
     public UpdateCheckStatus Status { get; set; }
-    public UpdateManifest? Manifest { get; set; }
+    public ReleaseInfo? Release { get; set; }
     public string Message { get; set; } = string.Empty;
-    public bool IsMandatory => Manifest?.Mandatory == true;
 }
 
 internal static class UpdateJson

@@ -325,16 +325,15 @@
                                                   SelectionUnit="CellOrRowHeader" SelectionMode="Extended"
                                                   ColumnHeaderStyle="{StaticResource ImportColumnHeader}"
                                                   CellStyle="{StaticResource ImportCell}" RowStyle="{StaticResource ImportRow}"/>
-                                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
-                                            <StackPanel.Style>
-                                                <Style TargetType="StackPanel">
+                                        <TextBlock Text="导入文件后，在这里预览和编辑数据" FontSize="13" Foreground="#8292AB"
+                                                   Margin="0,38,0,0" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
                                                     <Setter Property="Visibility" Value="Collapsed"/>
                                                     <Style.Triggers><DataTrigger Binding="{Binding ItemsSource, ElementName=DgPreview}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
                                                 </Style>
-                                            </StackPanel.Style>
-                                            <TextBlock Text="&#xE80A;" FontFamily="Segoe MDL2 Assets" FontSize="30" Foreground="#A7C4ED" HorizontalAlignment="Center" Margin="0,0,0,12"/>
-                                            <TextBlock Text="导入文件后，在这里预览和编辑数据" FontSize="13" Foreground="#8292AB"/>
-                                        </StackPanel>
+                                            </TextBlock.Style>
+                                        </TextBlock>
                                     </Grid>
                                 </Border>
                                 <Border CornerRadius="6" Padding="10,8" Margin="0,10,0,0">

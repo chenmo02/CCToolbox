@@ -31,14 +31,8 @@
                 <Expander x:Name="Notes" Margin="0,16,0,0" FontSize="13" Foreground="{DynamicResource PrimaryBrush}" Header="查看更新内容">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="215" Margin="0,7,0,0">
                         <StackPanel>
-                            <ItemsControl x:Name="NotesList">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <TextBlock Text="{Binding StringFormat='•  {0}'}" TextWrapping="Wrap" Margin="0,6,0,0"
-                                                   LineHeight="21" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                            <TextBlock x:Name="TxtNotes" TextWrapping="Wrap" Margin="0,6,0,0"
+                                       LineHeight="21" Foreground="{DynamicResource TextPrimaryBrush}"/>
                             <TextBlock x:Name="TxtDate" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0"/>
                         </StackPanel>
                     </ScrollViewer>

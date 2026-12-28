@@ -290,6 +290,7 @@ namespace WpfApp1.Models
     public sealed class DvIssue
     {
         public int RowNumber { get; init; }
+        public int DisplayNumber { get; internal set; }
 
         /// <summary>主键标识，例如 "emrbaid=abc123" 或 "pk1=x, pk2=y"。</summary>
         public string? PrimaryKeyDisplay { get; set; }

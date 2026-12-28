@@ -16,6 +16,11 @@ namespace WpfApp1
         public MainWindow()
         {
             InitializeComponent();
+            var workArea = SystemParameters.WorkArea;
+            MinWidth = Math.Min(MinWidth, workArea.Width);
+            MinHeight = Math.Min(MinHeight, workArea.Height);
+            Width = Math.Max(MinWidth, Math.Round(workArea.Width * 0.88));
+            Height = Math.Max(MinHeight, Math.Round(workArea.Height * 0.95));
             MainFrame.Navigate(_homePage);
             var signal = Environment.GetEnvironmentVariable("CCTOOLBOX_UPDATE_READY");
             if (signal?.StartsWith("CCToolbox.Ready.", StringComparison.Ordinal) == true)

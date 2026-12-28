@@ -40,6 +40,8 @@
             <Setter Property="Background" Value="{DynamicResource PrimaryBrush}"/>
         </Style>
         <Style x:Key="PreviewHeader" TargetType="DataGridColumnHeader">
+            <EventSetter Event="Click" Handler="PreviewHeader_Click"/>
+            <Setter Property="ToolTip" Value="点击选中整列"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Background" Value="#EAF3FF"/>
             <Setter Property="Foreground" Value="#304C76"/>
@@ -50,6 +52,7 @@
             <Setter Property="HorizontalContentAlignment" Value="Center"/>
         </Style>
         <Style x:Key="PreviewCell" TargetType="DataGridCell">
+            <EventSetter Event="PreviewMouseRightButtonDown" Handler="PreviewCell_RightButtonDown"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Foreground" Value="#314875"/>
             <Setter Property="Background" Value="Transparent"/>
@@ -301,8 +304,7 @@
                                 <TextBlock Text="展开信息栏" FontSize="12"/>
                             </StackPanel>
                         </Button>
-                        <TextBlock Text="&#xE80A;" Style="{StaticResource PreviewIcon}" DockPanel.Dock="Left" Margin="0,0,10,0"/>
-                        <TextBlock Text="数据预览" FontSize="16" FontWeight="SemiBold" DockPanel.Dock="Left"/>
+                        <TextBlock Text="数据预览" FontSize="16" FontWeight="SemiBold" DockPanel.Dock="Left" VerticalAlignment="Center"/>
                         <TextBlock x:Name="TxtTotalCount" Text="等待导入数据" FontSize="12" Foreground="#6B82AB"
                                    HorizontalAlignment="Right" VerticalAlignment="Center"/>
                     </DockPanel>
@@ -321,7 +323,7 @@
                                       Background="White" Foreground="#314875" BorderThickness="0"
                                       GridLinesVisibility="All" HorizontalGridLinesBrush="#E4EDFC" VerticalGridLinesBrush="#E4EDFC"
                                       FontSize="12" HeadersVisibility="All" RowHeaderWidth="48"
-                                      SelectionUnit="Cell" SelectionMode="Single"
+                                      SelectionUnit="CellOrRowHeader" SelectionMode="Extended"
                                       VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                                       EnableRowVirtualization="True" EnableColumnVirtualization="True"
                                       ScrollViewer.CanContentScroll="True" VirtualizingPanel.ScrollUnit="Pixel"
@@ -330,7 +332,18 @@
                                       ColumnHeaderStyle="{StaticResource PreviewHeader}" CellStyle="{StaticResource PreviewCell}"
                                       RowStyle="{StaticResource PreviewRow}" RowHeaderStyle="{StaticResource PreviewRowHeader}"
                                       LoadingRow="DgCsv_LoadingRow" SelectedCellsChanged="DgCsv_SelectedCellsChanged"
-                                      SelectionChanged="DgCsv_SelectionChanged"/>
+                                      SelectionChanged="DgCsv_SelectionChanged">
+                                <DataGrid.ContextMenu>
+                                    <ContextMenu Opened="CopyMenu_Opened" HasDropShadow="False"
+                                                 Template="{StaticResource CopyMenuTemplate}"
+                                                 ItemContainerStyle="{StaticResource CopyMenuItem}">
+                                        <MenuItem x:Name="CopySelection" Header="复制" Icon="&#xE8C8;"
+                                                  InputGestureText="Ctrl+C" Click="CopyMenuItem_Click"/>
+                                        <MenuItem x:Name="CopyWithHeaders" Header="复制并包含表头" Icon="&#xE80A;"
+                                                  Click="CopyMenuItem_Click"/>
+                                    </ContextMenu>
+                                </DataGrid.ContextMenu>
+                            </DataGrid>
                             <Border Width="48" Height="38" VerticalAlignment="Top" HorizontalAlignment="Left"
                                     Background="#EAF3FF" BorderBrush="#DDE9F8" BorderThickness="0,0,1,1">
                                 <TextBlock Text="序号" FontSize="12" FontWeight="SemiBold" Foreground="#304C76" HorizontalAlignment="Center" VerticalAlignment="Center"/>

@@ -107,6 +107,11 @@ namespace WpfApp1.Views
                 TxtDefaultExportPath.Text = dialog.FolderName;
         }
 
+        private void BtnOpenUrlCodec_Click(object sender, RoutedEventArgs e)
+        {
+            NavigationService.Navigate(new UrlCodecPage());
+        }
+
         private void BtnOpenCsvCompare_Click(object sender, RoutedEventArgs e)
         {
             if (Application.Current.MainWindow is MainWindow mainWindow)
@@ -138,8 +143,6 @@ namespace WpfApp1.Views
         {
             UpdateSettings settings = UpdateSettingsService.Load();
             TglAutoUpdateCheck.IsChecked = settings.AutoCheck;
-            TxtUpdateManifestUrl.Text = settings.ManifestUrl;
-            SelectUpdateChannel(settings.Channel);
             RefreshUpdateStatus();
         }
 
@@ -148,7 +151,7 @@ namespace WpfApp1.Views
             var result = UpdateService.LastResult;
             if (result?.Status == UpdateCheckStatus.Available)
             {
-                TxtLastUpdateCheck.Text = $"发现新版本 v{result.Manifest!.Version}，点击「立即检查」查看详情";
+                TxtLastUpdateCheck.Text = $"发现新版本 v{result.Release!.Version}，点击「立即检查」查看详情";
                 TxtLastUpdateCheck.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#C2410C"));
                 return;
             }
@@ -160,29 +163,12 @@ namespace WpfApp1.Views
             TxtLastUpdateCheck.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#999999"));
         }
 
-        private void SelectUpdateChannel(string channel)
-        {
-            foreach (ComboBoxItem item in CmbUpdateChannel.Items)
-            {
-                if (string.Equals(item.Content?.ToString(), channel, StringComparison.OrdinalIgnoreCase))
-                {
-                    CmbUpdateChannel.SelectedItem = item;
-                    return;
-                }
-            }
-
-            CmbUpdateChannel.SelectedIndex = 0;
-        }
-
         private void BtnSaveUpdateSettings_Click(object sender, RoutedEventArgs e)
         {
             try
             {
                 UpdateSettings settings = UpdateSettingsService.Load();
                 settings.AutoCheck = TglAutoUpdateCheck.IsChecked == true;
-                settings.Channel = (CmbUpdateChannel.SelectedItem as ComboBoxItem)?.Content?.ToString()
-                                   ?? VersionInfo.StableChannel;
-                settings.ManifestUrl = TxtUpdateManifestUrl.Text.Trim();
                 UpdateSettingsService.Save(settings);
                 LoadUpdateSettings();
                 ToastService.Show(this, "✅ 更新设置已保存");
@@ -204,28 +190,6 @@ namespace WpfApp1.Views
             {
                 BtnCheckUpdateNow.IsEnabled = true;
                 RefreshUpdateStatus();
-            }
-        }
-
-        private void BtnResetUpdateSource_Click(object sender, RoutedEventArgs e)
-        {
-            TxtUpdateManifestUrl.Text = VersionInfo.DefaultManifestUrl;
-            ToastService.Show(this, "已恢复默认更新源，请点击保存");
-        }
-
-        private void BtnPickLocalManifest_Click(object sender, RoutedEventArgs e)
-        {
-            var dialog = new Microsoft.Win32.OpenFileDialog
-            {
-                Title = "选择更新清单 latest.json",
-                Filter = "更新清单 (*.json)|*.json|所有文件 (*.*)|*.*",
-                CheckFileExists = true
-            };
-
-            if (dialog.ShowDialog() == true)
-            {
-                TxtUpdateManifestUrl.Text = dialog.FileName;
-                ToastService.Show(this, "已填入本地清单路径，请点击保存");
             }
         }
 

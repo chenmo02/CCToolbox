@@ -261,15 +261,71 @@ namespace WpfApp1.Views
             e.Row.Header = (e.Row.GetIndex() + 1).ToString(CultureInfo.InvariantCulture);
         }
 
-        private void DgCsv_SelectedCellsChanged(object sender, SelectedCellsChangedEventArgs e)
+        private void PreviewHeader_Click(object sender, RoutedEventArgs e)
         {
-            if (_data == null || DgCsv.CurrentCell.Column == null)
+            if (sender is not DataGridColumnHeader { Column: { } column } || DgCsv.Items.Count == 0)
             {
                 return;
             }
 
-            int rowIndex = DgCsv.Items.IndexOf(DgCsv.CurrentCell.Item);
-            int columnIndex = DgCsv.Columns.IndexOf(DgCsv.CurrentCell.Column);
+            DgCsv.Focus();
+            DgCsv.UnselectAllCells();
+            DgCsv.CurrentCell = new DataGridCellInfo(DgCsv.Items[0], column);
+            foreach (var item in DgCsv.Items)
+            {
+                DgCsv.SelectedCells.Add(new DataGridCellInfo(item, column));
+            }
+        }
+
+        private void PreviewCell_RightButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (sender is DataGridCell { IsSelected: false } cell)
+            {
+                DgCsv.UnselectAllCells();
+                cell.Focus();
+                cell.IsSelected = true;
+            }
+        }
+
+        private void CopyMenu_Opened(object sender, RoutedEventArgs e)
+        {
+            CopySelection.IsEnabled = CopyWithHeaders.IsEnabled = DgCsv.SelectedCells.Count > 0;
+        }
+
+        private void CopyMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            var mode = DgCsv.ClipboardCopyMode;
+            try
+            {
+                DgCsv.ClipboardCopyMode = sender == CopyWithHeaders
+                    ? DataGridClipboardCopyMode.IncludeHeader
+                    : DataGridClipboardCopyMode.ExcludeHeader;
+                ApplicationCommands.Copy.Execute(null, DgCsv);
+            }
+            finally
+            {
+                DgCsv.ClipboardCopyMode = mode;
+            }
+        }
+
+        private void DgCsv_SelectedCellsChanged(object sender, SelectedCellsChangedEventArgs e)
+        {
+            int count = DgCsv.SelectedCells.Count;
+            if (count != 1)
+            {
+                TxtRowCol.Text = count == 0 ? "未选择单元格" : $"已选中 {count} 个单元格";
+                TxtRowCol.Foreground = MutedBrush;
+                return;
+            }
+
+            if (_data == null)
+            {
+                return;
+            }
+
+            var selected = DgCsv.SelectedCells[0];
+            int rowIndex = DgCsv.Items.IndexOf(selected.Item);
+            int columnIndex = DgCsv.Columns.IndexOf(selected.Column);
 
             if (rowIndex >= 0 && columnIndex >= 0 && columnIndex < _data.Columns.Count)
             {

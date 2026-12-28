@@ -30,8 +30,8 @@ public static class UpdateSettingsService
                 }
 
                 var json = File.ReadAllText(ConfigPath, Encoding.UTF8);
-                return Normalize(JsonSerializer.Deserialize<UpdateSettings>(json, UpdateJson.Options)
-                                 ?? new UpdateSettings());
+                return JsonSerializer.Deserialize<UpdateSettings>(json, UpdateJson.Options)
+                       ?? new UpdateSettings();
             }
             catch (Exception ex)
             {
@@ -48,7 +48,7 @@ public static class UpdateSettingsService
             try
             {
                 Directory.CreateDirectory(DataDirectory);
-                var json = JsonSerializer.Serialize(Normalize(settings), UpdateJson.Options);
+                var json = JsonSerializer.Serialize(settings, UpdateJson.Options);
                 File.WriteAllText(ConfigPath, json, Encoding.UTF8);
             }
             catch (Exception ex)
@@ -56,16 +56,5 @@ public static class UpdateSettingsService
                 UpdateLogger.Warn($"保存更新设置失败：{ex.Message}");
             }
         }
-    }
-
-    public static UpdateSettings Normalize(UpdateSettings settings)
-    {
-        settings.ManifestUrl = string.IsNullOrWhiteSpace(settings.ManifestUrl)
-            ? VersionInfo.DefaultManifestUrl
-            : settings.ManifestUrl.Trim().Trim('"');
-        settings.Channel = string.IsNullOrWhiteSpace(settings.Channel)
-            ? VersionInfo.StableChannel
-            : settings.Channel.Trim();
-        return settings;
     }
 }
