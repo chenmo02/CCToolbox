@@ -9,7 +9,7 @@ using System.Text.Json;
 namespace WpfApp1.Services;
 
 /// <summary>
-/// 第 1 期更新服务：读取更新清单 → 版本比较 → 给出结果。不下载、不替换、不改本地文件。
+/// 读取更新清单、比较版本。包下载和安装由 UpdateInstaller 处理。
 /// 所有异常在本类型内部收敛并写日志，绝不把未观察异常抛给 App.TaskScheduler_UnobservedTaskException。
 /// </summary>
 public static class UpdateService
@@ -58,6 +58,7 @@ public static class UpdateService
                            ?? throw new InvalidDataException("更新清单为空。");
             var result = Evaluate(manifest, settings);
 
+            settings = UpdateSettingsService.Load();
             settings.LastCheckedAt = DateTimeOffset.Now;
             UpdateSettingsService.Save(settings);
             UpdateLogger.Info($"检查更新：{result.Status} · {result.Message}");
@@ -85,7 +86,7 @@ public static class UpdateService
         }
     }
 
-    /// <summary>解析下载页地址。非 HTTPS 或非 GitHub 官方域一律回退到 Releases 页，避免清单被篡改后指向钓鱼站。</summary>
+    /// <summary>只允许打开本项目的 GitHub Releases 页面。</summary>
     public static string ResolveDownloadUrl(UpdateManifest? manifest)
     {
         var raw = manifest?.DownloadUrl;
@@ -96,12 +97,9 @@ public static class UpdateService
             return VersionInfo.DefaultDownloadUrl;
         }
 
-        var host = uri.Host.ToLowerInvariant();
-        var trusted = host == "github.com"
-                      || host.EndsWith(".github.com", StringComparison.Ordinal)
-                      || host == "github.io"
-                      || host.EndsWith(".github.io", StringComparison.Ordinal);
-        return trusted ? raw.Trim() : VersionInfo.DefaultDownloadUrl;
+        return uri.Host == "github.com" && uri.IsDefaultPort && uri.UserInfo.Length == 0 &&
+               uri.AbsolutePath.StartsWith("/chenmo02/CCToolbox/releases/", StringComparison.Ordinal)
+            ? uri.AbsoluteUri : VersionInfo.DefaultDownloadUrl;
     }
 
     private static HttpClient CreateClient()
@@ -204,6 +202,9 @@ public static class UpdateService
             };
         }
 
+        if (!string.IsNullOrWhiteSpace(manifest.MinimumVersion) && current < VersionInfo.Parse(manifest.MinimumVersion))
+            manifest.Mandatory = true;
+
         if (!manifest.Mandatory &&
             string.Equals(settings.SkippedVersion, manifest.Version, StringComparison.OrdinalIgnoreCase))
         {
@@ -213,12 +214,6 @@ public static class UpdateService
                 Manifest = manifest,
                 Message = $"已跳过 v{manifest.Version}。"
             };
-        }
-
-        if (!string.IsNullOrWhiteSpace(manifest.MinimumVersion))
-        {
-            var minimum = VersionInfo.Parse(manifest.MinimumVersion);
-            if (current < minimum) manifest.Mandatory = true;
         }
 
         return new UpdateCheckResult

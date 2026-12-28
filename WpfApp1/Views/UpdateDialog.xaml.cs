@@ -5,122 +5,145 @@ using WpfApp1.Services;
 
 namespace WpfApp1.Views;
 
-public enum UpdateAction
-{
-    Later,
-    Download,
-    Skip
-}
-
-/// <summary>更新提示窗口。第 1 期只负责展示与跳转下载，不下载、不替换任何文件。</summary>
 public partial class UpdateDialog : Window
 {
-    private readonly UpdateCheckResult _result;
-
-    public UpdateAction Result { get; private set; } = UpdateAction.Later;
+    private readonly UpdateManifest _manifest;
+    private CancellationTokenSource? _download;
+    private bool _manualDownload;
+    private bool _ready;
 
     public UpdateDialog(UpdateCheckResult result)
     {
         InitializeComponent();
-        _result = result;
-
-        var manifest = result.Manifest;
-        TxtTitle.Text = $"发现新版本 v{manifest?.Version ?? "未知"}";
-
-        var meta = new List<string> { $"当前版本 {VersionInfo.DisplayVersion}" };
-        if (!string.IsNullOrWhiteSpace(manifest?.ReleaseDate)) meta.Add(manifest.ReleaseDate);
-        if (!string.IsNullOrWhiteSpace(manifest?.Channel)) meta.Add($"{manifest.Channel} 通道");
-        TxtSubTitle.Text = string.Join(" · ", meta);
-
-        NotesList.ItemsSource = manifest?.Notes ?? new[] { "本次更新内容请查看发布页面。" };
-        BtnSkip.Visibility = result.IsMandatory ? Visibility.Collapsed : Visibility.Visible;
-
-        Loaded += (_, _) => BtnDownload.Focus();
+        _manifest = result.Manifest!;
+        TxtVersion.Text = $"v{_manifest.Version}";
+        TxtSubTitle.Text = $"当前版本 {VersionInfo.DisplayVersion}";
+        if (_manifest.Package is { Size: > 0 } package)
+            TxtSubTitle.Text += $"   |   {package.Size / 1048576d:F1} MB";
+        TxtDate.Text = _manifest.ReleaseDate;
+        NotesList.ItemsSource = _manifest.Notes;
+        _manualDownload = !UpdateInstaller.CanInstall(_manifest);
+        ShowPrompt();
+        Closed += (_, _) => _download?.Cancel();
     }
 
-    /// <summary>供首页与设置页共用的手动检查入口：检查结果统一在这里给出明确反馈。</summary>
+    private void ShowPrompt()
+    {
+        TxtTitle.Text = "发现新版本";
+        Notes.Visibility = BtnDownload.Visibility = Visibility.Visible;
+        ProgressPanel.Visibility = Visibility.Collapsed;
+        BtnSkip.Visibility = _manifest.Mandatory ? Visibility.Collapsed : Visibility.Visible;
+        BtnLater.Content = "稍后提醒";
+        ActionLabel.Text = _manualDownload ? "前往下载" : "立即更新";
+        DownloadIcon.Visibility = _manualDownload ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     public static async Task CheckAndShowAsync(bool manual)
     {
-        var check = await UpdateService.CheckAsync(manual);
+        var check = await Task.Run(() => UpdateService.CheckAsync(manual));
+        var app = Application.Current;
+        if (app?.MainWindow?.IsVisible != true || app.Dispatcher.HasShutdownStarted) return;
 
-        switch (check.Status)
+        if (check.Status == UpdateCheckStatus.Available)
         {
-            case UpdateCheckStatus.Available:
-                var owner = GetDialogOwner();
-                var dialog = new UpdateDialog(check) { Owner = owner };
-                if (owner == null) dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-                dialog.ShowDialog();
-                break;
-
-            case UpdateCheckStatus.UpToDate:
-                if (manual) AppMessageBox.Show(check.Message, "检查更新");
-                break;
-
-            case UpdateCheckStatus.Failed:
-                if (manual)
-                {
-                    AppMessageBox.Show(
-                        $"{check.Message}\n\n可稍后重试，或在「系统参数配置 → 软件更新」中点「选择本地清单」改用离线清单。",
-                        "检查更新");
-                }
-                break;
-
-            case UpdateCheckStatus.Disabled:
-                if (manual) AppMessageBox.Show("自动检查已关闭，可在「系统参数配置 → 软件更新」中开启。", "检查更新");
-                break;
+            if (app.Windows.OfType<UpdateDialog>().Any()) return;
+            if (!manual && !UpdateSettingsService.Load().AutoCheck) return;
+            var owner = app.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive && w.IsVisible) ?? app.MainWindow;
+            new UpdateDialog(check) { Owner = owner }.ShowDialog();
+        }
+        else if (manual)
+        {
+            var message = check.Status == UpdateCheckStatus.Failed
+                ? $"{check.Message}\n\n可稍后重试，或在「系统参数配置 → 软件更新」中选择本地清单。"
+                : check.Message;
+            AppMessageBox.Show(message, "检查更新");
         }
     }
 
-    private static Window? GetDialogOwner()
+    private async void BtnDownload_Click(object sender, RoutedEventArgs e)
     {
-        var app = Application.Current;
-        if (app == null) return null;
-        return app.Windows.OfType<Window>().FirstOrDefault(window => window.IsActive && window.IsVisible)
-               ?? (app.MainWindow?.IsVisible == true ? app.MainWindow : null);
-    }
+        if (_manualDownload)
+        {
+            try { Process.Start(new ProcessStartInfo(UpdateService.ResolveDownloadUrl(_manifest)) { UseShellExecute = true }); }
+            catch (Exception ex) { AppMessageBox.Show(ex.Message, "无法打开下载页面"); }
+            return;
+        }
 
-    private void BtnDownload_Click(object sender, RoutedEventArgs e)
-    {
-        Result = UpdateAction.Download;
-        var url = UpdateService.ResolveDownloadUrl(_result.Manifest);
-        Close();
-        OpenUrl(url);
+        try
+        {
+            if (_ready)
+            {
+                UpdateInstaller.Start(_manifest);
+                Application.Current.Shutdown();
+                return;
+            }
+
+            _download = new CancellationTokenSource();
+            var token = _download.Token;
+            Notes.Visibility = BtnSkip.Visibility = BtnDownload.Visibility = Visibility.Collapsed;
+            ProgressPanel.Visibility = Visibility.Visible;
+            BtnLater.Content = "取消下载";
+            TxtTitle.Text = "正在更新";
+            TxtProgress.Text = "正在准备下载…";
+            DownloadProgress.Value = 0;
+            var watch = Stopwatch.StartNew();
+            long size = _manifest.Package!.Size;
+            var progress = new Progress<long>(bytes =>
+            {
+                if (_download == null || token.IsCancellationRequested || _ready) return;
+                DownloadProgress.Value = bytes * 100d / size;
+                var mb = bytes / 1048576d;
+                TxtProgress.Text = bytes == size ? "正在校验更新包…"
+                    : $"{DownloadProgress.Value:F0}%    {mb:F1} / {size / 1048576d:F1} MB    {mb / Math.Max(0.1, watch.Elapsed.TotalSeconds):F1} MB/s";
+            });
+            await Task.Run(() => UpdateInstaller.DownloadAsync(_manifest, progress, token), token);
+            token.ThrowIfCancellationRequested();
+            _ready = true;
+            TxtTitle.Text = "准备安装";
+            DownloadProgress.Value = 100;
+            TxtProgress.Text = "下载校验完成。重启前请保存正在处理的文件。";
+            BtnLater.Content = "稍后安装";
+            ActionLabel.Text = "重启并更新";
+            DownloadIcon.Visibility = Visibility.Collapsed;
+            BtnDownload.Visibility = Visibility.Visible;
+        }
+        catch (OperationCanceledException) when (_download?.IsCancellationRequested == true)
+        {
+            ShowPrompt();
+        }
+        catch (Exception ex)
+        {
+            UpdateLogger.Warn($"更新失败：{ex.Message}");
+            _manualDownload = true;
+            ShowPrompt();
+            if (IsVisible) AppMessageBox.Show($"{ex.Message}\n可点击「前往下载」手动更新。", "更新失败");
+        }
+        finally
+        {
+            _download?.Dispose();
+            _download = null;
+        }
     }
 
     private void BtnSkip_Click(object sender, RoutedEventArgs e)
     {
         var settings = UpdateSettingsService.Load();
-        settings.SkippedVersion = _result.Manifest?.Version;
+        settings.SkippedVersion = _manifest.Version;
         UpdateSettingsService.Save(settings);
         UpdateLogger.Info($"跳过版本 v{settings.SkippedVersion}");
-        Result = UpdateAction.Skip;
         Close();
     }
 
     private void BtnLater_Click(object sender, RoutedEventArgs e)
     {
-        Result = UpdateAction.Later;
-        Close();
+        if (_download != null) _download.Cancel();
+        else Close();
     }
 
     private void Window_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Escape) return;
         e.Handled = true;
-        Result = UpdateAction.Later;
-        Close();
-    }
-
-    private static void OpenUrl(string url)
-    {
-        try
-        {
-            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-        }
-        catch (Exception ex)
-        {
-            UpdateLogger.Warn($"打开下载页面失败：{ex.Message}");
-            AppMessageBox.Show($"无法打开下载页面，请手动访问：\n{url}", "检查更新");
-        }
+        BtnLater_Click(sender, e);
     }
 }

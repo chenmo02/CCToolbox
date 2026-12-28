@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace WpfApp1.Services;
 
-/// <summary>更新清单（latest.json）的数据契约。第 2 期的包校验字段在此预留，第 1 期不读取。</summary>
+/// <summary>更新清单（latest.json）的数据契约。</summary>
 public sealed class UpdateManifest
 {
     public int Schema { get; set; }
@@ -34,7 +34,7 @@ public sealed class UpdateManifest
         : new[] { "本次更新内容请查看发布页面。" };
 }
 
-/// <summary>安装包信息。size / sha256 由第 2 期下载校验使用，第 1 期允许缺省。</summary>
+/// <summary>缺少完整包信息时只提供手动下载。</summary>
 public sealed class UpdatePackage
 {
     public string? Url { get; set; }

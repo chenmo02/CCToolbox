@@ -1,6 +1,7 @@
 ﻿using System.Windows;
 using System.Windows.Threading;
 using WpfApp1.Services;
+using WpfApp1.Views;
 
 namespace CCToolbox
 {
@@ -19,16 +20,16 @@ namespace CCToolbox
             // 捕获 Task 中未观察到的异常
             TaskScheduler.UnobservedTaskException += TaskScheduler_UnobservedTaskException;
 
-            // 启动后延迟静默检查更新：失败一律写日志，不弹窗、不阻塞主窗口
-            _ = RunSilentUpdateCheckAsync();
+            _ = RunStartupUpdateCheckAsync();
         }
 
-        private static async Task RunSilentUpdateCheckAsync()
+        private static async Task RunStartupUpdateCheckAsync()
         {
             try
             {
-                await Task.Delay(TimeSpan.FromSeconds(4)).ConfigureAwait(false);
-                await UpdateService.CheckAsync(manual: false).ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromSeconds(4));
+                if (Current?.MainWindow?.IsVisible == true && UpdateService.LastResult == null)
+                    await UpdateDialog.CheckAndShowAsync(manual: false);
             }
             catch (Exception ex)
             {

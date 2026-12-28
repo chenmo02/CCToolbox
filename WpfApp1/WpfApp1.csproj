@@ -10,10 +10,10 @@
     <AssemblyName>CCToolbox</AssemblyName>
     <RootNamespace>WpfApp1</RootNamespace>
     <!-- 版本号唯一真源：发新版时只改这里，界面与更新检查在运行时读取程序集元数据。 -->
-    <Version>2.4.1</Version>
-    <AssemblyVersion>2.4.1.0</AssemblyVersion>
-    <FileVersion>2.4.1.0</FileVersion>
-    <InformationalVersion>2.4.1</InformationalVersion>
+    <Version>2.4.2</Version>
+    <AssemblyVersion>2.4.2.0</AssemblyVersion>
+    <FileVersion>2.4.2.0</FileVersion>
+    <InformationalVersion>2.4.2</InformationalVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -22,6 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="$(IntermediateOutputPath)CCToolbox.Updater.exe" LogicalName="CCToolbox.Updater.exe" />
     <Resource Include="favicon.ico" />
     <Resource Include="..\img\**\*.png" Exclude="..\img\ggw.png;..\img\空间查询.png;..\img\配图检查.png" Link="img\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
@@ -34,4 +35,15 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3124.44" />
   </ItemGroup>
 
+  <!-- 使用 Windows 自带的 .NET Framework 运行小型更新器，无需额外分发运行时。 -->
+  <Target Name="BuildUpdater" BeforeTargets="PrepareResources"
+          Inputs="$(MSBuildProjectDirectory)\..\Updater\Program.cs"
+          Outputs="$(IntermediateOutputPath)CCToolbox.Updater.exe">
+    <PropertyGroup>
+      <FrameworkDir>$(SystemRoot)\Microsoft.NET\Framework64\v4.0.30319</FrameworkDir>
+    </PropertyGroup>
+    <Csc Sources="..\Updater\Program.cs" OutputAssembly="$(IntermediateOutputPath)CCToolbox.Updater.exe"
+         TargetType="winexe" Platform="x64" NoStandardLib="true" NoConfig="true" Optimize="true"
+         References="$(FrameworkDir)\mscorlib.dll;$(FrameworkDir)\System.dll;$(FrameworkDir)\System.Windows.Forms.dll" />
+  </Target>
 </Project>

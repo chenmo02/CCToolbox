@@ -17,6 +17,16 @@ namespace WpfApp1
         {
             InitializeComponent();
             MainFrame.Navigate(_homePage);
+            var signal = Environment.GetEnvironmentVariable("CCTOOLBOX_UPDATE_READY");
+            if (signal?.StartsWith("CCToolbox.Ready.", StringComparison.Ordinal) == true)
+            {
+                Environment.SetEnvironmentVariable("CCTOOLBOX_UPDATE_READY", null);
+                ContentRendered += (_, _) =>
+                {
+                    if (EventWaitHandle.TryOpenExisting(signal, out var ready))
+                        using (ready) ready.Set();
+                };
+            }
         }
 
         public void NavigateToHome()

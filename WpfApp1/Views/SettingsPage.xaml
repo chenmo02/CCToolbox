@@ -276,7 +276,7 @@
 
                     <Border Background="#F8FAFC" BorderBrush="#E5E7EB" BorderThickness="1"
                             CornerRadius="8" Padding="10,8" Margin="0,14,0,0">
-                        <TextBlock Text="说明：当前仅提供 stable 通道，且只做检查与提示，不会下载或替换程序文件。公网不可用时可点「选择本地清单」，或把更新源改为 UNC 共享目录中的 latest.json；发现新版本后可一键打开 GitHub Releases 下载页。"
+                        <TextBlock Text="发现新版本时会提示更新。单文件版支持从项目的 GitHub Releases 下载，校验通过并确认重启后才会替换程序。也可选择本地或共享目录中的 latest.json 检查版本。"
                                    FontSize="11.5" Foreground="#64748B" TextWrapping="Wrap" LineHeight="18"/>
                     </Border>
                 </StackPanel>
